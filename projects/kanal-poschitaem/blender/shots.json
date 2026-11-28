@@ -1,0 +1,98 @@
+{
+ "fps": 30,
+ "ends": {
+  "1": 37.0
+ },
+ "shots": [
+  {
+   "id": "p01",
+   "set": "poschitaem",
+   "variant": "printer",
+   "kind": "clip",
+   "dur": 3.6,
+   "start": 0,
+   "events": {}
+  },
+  {
+   "id": "p02",
+   "set": "poschitaem",
+   "variant": "night",
+   "kind": "clip",
+   "dur": 4.6,
+   "start": 0,
+   "events": {}
+  },
+  {
+   "id": "p03",
+   "set": "poschitaem",
+   "variant": "build",
+   "kind": "clip",
+   "dur": 5.9,
+   "start": 0,
+   "events": {}
+  },
+  {
+   "id": "p04",
+   "set": "poschitaem",
+   "variant": "walk",
+   "kind": "clip",
+   "dur": 1.6,
+   "start": 0,
+   "events": {}
+  },
+  {
+   "id": "p4b",
+   "set": "poschitaem",
+   "variant": "ready",
+   "kind": "clip",
+   "dur": 1.6,
+   "start": 0,
+   "events": {}
+  },
+  {
+   "id": "p05",
+   "set": "poschitaem",
+   "variant": "phones",
+   "kind": "clip",
+   "dur": 4.3,
+   "start": 0,
+   "events": {}
+  },
+  {
+   "id": "p06",
+   "set": "poschitaem",
+   "variant": "topics",
+   "kind": "clip",
+   "dur": 3.8,
+   "start": 0,
+   "events": {}
+  },
+  {
+   "id": "p07",
+   "set": "poschitaem",
+   "variant": "cut",
+   "kind": "clip",
+   "dur": 5.0,
+   "start": 0,
+   "events": {}
+  },
+  {
+   "id": "p08",
+   "set": "poschitaem",
+   "variant": "comment",
+   "kind": "clip",
+   "dur": 4.0,
+   "start": 0,
+   "events": {}
+  },
+  {
+   "id": "p09",
+   "set": "poschitaem",
+   "variant": "endprint",
+   "kind": "clip",
+   "dur": 3.7,
+   "start": 0,
+   "events": {}
+  }
+ ]
+}
