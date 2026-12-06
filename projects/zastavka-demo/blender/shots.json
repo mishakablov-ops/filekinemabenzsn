@@ -1,0 +1,6 @@
+{
+  "fps": 30,
+  "shots": [
+    {"id": "z01", "set": "zastavka", "dur": 7.0, "res": [1920, 1080], "still_t": 0.6}
+  ]
+}
