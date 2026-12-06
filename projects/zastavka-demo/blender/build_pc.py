@@ -28,6 +28,9 @@ def main():
     ap.add_argument('--ts', default='', help='several stills from one build: "0.2,0.5,0.9" -> <shot>_t20.jpg ...')
     ap.add_argument('--tag', default='', help='suffix for the still file name')
     ap.add_argument('--mp4', default='')
+    ap.add_argument('--seq', default='', help='06.12.2026: PNG frames into this folder, existing frames are skipped (resumable)')
+    ap.add_argument('--start', type=int, default=0)
+    ap.add_argument('--end', type=int, default=0)
     ap.add_argument('--scale', type=float, default=1.0)
     ap.add_argument('--samples', type=int, default=0)
     ap.add_argument('--save', action='store_true')
@@ -71,6 +74,23 @@ def main():
     if a.save:
         lib.save_blend(os.path.join(lib.PROJ, 'blender', 'files', a.shot + '.blend'))
     r = sc.render
+    if a.seq:
+        os.makedirs(a.seq, exist_ok=True)
+        r.image_settings.file_format = 'PNG'
+        r.image_settings.color_depth = '8'
+        r.image_settings.compression = 30
+        t1 = time.time()
+        for f in range(a.start or sc.frame_start, (a.end or sc.frame_end) + 1):
+            out = os.path.join(a.seq, f'{a.shot}_{f:04d}.png')
+            if os.path.exists(out):
+                continue
+            sc.frame_set(f)
+            r.filepath = out + '.part.png'
+            t2 = time.time()
+            bpy.ops.render.render(write_still=True)
+            os.replace(out + '.part.png', out)
+            print(f'FRAME {a.shot} {f} {time.time() - t2:.1f}s (total {time.time() - t1:.0f}s)', flush=True)
+        return
     if a.mp4:
         tmp = os.path.join(os.path.dirname(a.mp4), '_tmp_' + a.shot)
         os.makedirs(tmp, exist_ok=True)
