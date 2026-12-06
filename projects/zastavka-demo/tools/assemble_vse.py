@@ -17,7 +17,7 @@ sc = bpy.context.scene
 sc.render.fps = a.fps
 sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = 1920, 1080, 100
 ed = sc.sequence_editor_create()
-strips = getattr(ed, 'strips', None) or ed.sequences
+strips = ed.strips if hasattr(ed, 'strips') else ed.sequences
 im = strips.new_image('frames', frames[0], 1, 1)
 for f in frames[1:]:
     im.elements.append(os.path.basename(f))
