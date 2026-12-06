@@ -100,7 +100,7 @@ def _logo_disc(coll, center, r, t_on, rng):
     coll.objects.link(tor)
     bulbs = []
     for g in range(2):                           # two alternating groups: the chase after the medallion is on
-        bm_, em_ = lib.emission_mat(f'Bulb{g}', '#FFD79A', 0.0)
+        bm_, em_ = lib.emission_mat(f'Bulb{g}', BULB, 0.0)
         s_ = em_.inputs['Strength']
         lib.key_value(s_, 1, 0.0, 'CONSTANT')
         t = t_on + 0.15
@@ -130,6 +130,9 @@ def _letters(coll, x0, y, z, size, t0, step, rng):
     for i, ch in enumerate(NAME):
         t_on = t0 + i * step + rng.uniform(-0.03, 0.03)
         m, t_hold = _neon_mat(f'Neon{i}', t_on, rng.choice((1, 2)), rng)
+        if ch == ' ':                            # a word gap: no letter, just room
+            x += size * 0.32
+            continue
         ob = lib.text_obj(ch, size=size, loc=(x, y, z), rot=(math.pi / 2, 0, 0), mat_=body, font=font, extrude=0.11,
                           align='LEFT', name=f'Letter{i}', coll=coll)
         ob.data.align_y = 'BOTTOM'
@@ -147,6 +150,29 @@ def _letters(coll, x0, y, z, size, t0, step, rng):
 
 
 TRACK = 0.13                                     # wide letter spacing: the glow of one letter must not touch the next
+BULB = '#FFD79A'
+TRIM = '#9A7340'
+ASSETS = os.path.join(HERE, '..', 'assets')
+
+
+def _brand(shot):
+    """06.12.2026: the same roof sign for other channels (портфолио кворка, 5 примеров): shot["brand"] sets the name,
+    tagline, logo picture, fonts, neon/bulb/trim colours and the letter spacing. Without it: AIPOLLON with Hermes."""
+    global NAME, TAGLINE, NEON, FONTS, FONT_TAG, LOGO, TRACK, BULB, TRIM
+    b = shot.get('brand') or {}
+    A = lambda f: os.path.join(ASSETS, f)
+    NAME = b.get('name', NAME)
+    TAGLINE = b.get('tagline', TAGLINE)
+    NEON = b.get('neon', NEON)
+    BULB = b.get('bulb', BULB)
+    TRIM = b.get('trim', TRIM)
+    TRACK = b.get('track', TRACK)
+    if b.get('font'):
+        FONTS = [A(b['font'])] + FONTS
+    if b.get('font_tag'):
+        FONT_TAG = A(b['font_tag'])
+    if b.get('logo'):
+        LOGO = [A(b['logo'])] + LOGO
 
 
 def _site(seed='zastavka'):
@@ -311,6 +337,7 @@ def _roof_life(coll, rng, iron, edge):
 def build(shot, fps):
     dur = shot['dur']
     rng = random.Random(61)
+    _brand(shot)
     o, f, bld, lm = _site(shot.get('site_seed', 'zastavka'))
     a = math.atan2(-f.x, f.y)                    # local +y = f (towards the towers)
     M = Matrix.Translation(o) @ Matrix.Rotation(a, 4, 'Z')
@@ -361,6 +388,13 @@ def build(shot, fps):
     zb = z + 2.9                                # above the exit hut and the aerials
     zc = zb + size * 0.5                        # the medallion centre: the lockup is centred on it
     probe, w_txt, _ = _letters(sign, 0.0, y_sign, zb, size, 99.0, 0.0, rng)       # measure once
+    max_w = (shot.get('brand') or {}).get('max_w', 9.8)
+    if w_txt > max_w:                            # a longer name gets smaller letters: the sign keeps its width
+        for ob in probe:
+            bpy.data.objects.remove(ob, do_unlink=True)
+        size *= max_w / w_txt
+        probe, w_txt, _ = _letters(sign, 0.0, y_sign, zb, size, 99.0, 0.0, rng)
+    print(f'ZASTAVKA sign "{NAME}" size={size:.2f} width={w_txt:.2f}', flush=True)
     bpy.context.view_layer.update()
     hc = max(ob.dimensions.y for ob in probe)    # cap height (text is rotated: its height is local y)
     for ob in probe:
@@ -403,7 +437,7 @@ def build(shot, fps):
     px = xm
     panel = lib.mat('SignPanel', '#0D0E11', rough=0.75, metal=0.2, bump=0.1, bump_scale=40)   # near black: the letters pop
     lib.box((pw, 0.18, ph), (px, y_sign + 0.2, pz), panel, bevel=0.02, name='SignPanel', coll=sign)
-    bronze = lib.mat('SignBronze', '#9A7340', rough=0.3, metal=1.0)
+    bronze = lib.mat('SignBronze', TRIM, rough=0.3, metal=1.0)
     for dz in (-ph / 2, ph / 2):
         lib.box((pw + 0.08, 0.1, 0.07), (px, y_sign + 0.08, pz + dz), bronze, bevel=0.01, name='SignTrim', coll=sign)
     for dx in (-pw / 2, pw / 2):

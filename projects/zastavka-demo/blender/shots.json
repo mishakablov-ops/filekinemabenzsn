@@ -1,6 +1,15 @@
-{
-  "fps": 30,
-  "shots": [
-    {"id": "z01", "set": "zastavka", "dur": 7.0, "res": [1920, 1080], "still_t": 0.6}
-  ]
-}
+{"fps": 30, "shots": [
+ {"id": "z01", "set": "zastavka", "dur": 7.0, "res": [1920, 1080], "still_t": 0.6},
+ {"id": "z02", "set": "zastavka", "dur": 7.0, "res": [1920, 1080], "still_t": 0.95, "preset": "dusk", "site_seed": "kitchen",
+  "brand": {"name": "Вкусно дома", "tagline": "КУЛИНАРНЫЙ КАНАЛ", "font": "Lobster-Regular.ttf", "track": 0.02,
+            "neon": "#FF4A3D", "bulb": "#FFE2B0", "trim": "#B8862E", "logo": "logo-kitchen.png"}},
+ {"id": "z03", "set": "zastavka", "dur": 7.0, "res": [1920, 1080], "still_t": 0.95, "preset": "night", "site_seed": "games",
+  "brand": {"name": "GAME ZONE", "tagline": "ИГРОВОЙ КАНАЛ", "font": "Audiowide-Regular.ttf", "track": 0.08,
+            "neon": "#36D6FF", "bulb": "#FF5FE0", "trim": "#6A3FB0", "logo": "logo-games.png"}},
+ {"id": "z04", "set": "zastavka", "dur": 7.0, "res": [1920, 1080], "still_t": 0.95, "preset": "night", "site_seed": "auto",
+  "brand": {"name": "ГАРАЖ 77", "tagline": "АВТО КАНАЛ", "font": "RussoOne-Regular.ttf", "track": 0.1,
+            "neon": "#E6F0FF", "bulb": "#FFFFFF", "trim": "#8C949E", "logo": "logo-auto.png"}},
+ {"id": "z05", "set": "zastavka", "dur": 7.0, "res": [1920, 1080], "still_t": 0.95, "preset": "golden", "site_seed": "travel",
+  "brand": {"name": "ДОРОГА", "tagline": "ПУТЕШЕСТВИЯ", "font": "Unbounded-Bold.ttf", "track": 0.12,
+            "neon": "#2FE6C8", "bulb": "#FFE6B8", "trim": "#C0874A", "logo": "logo-travel.png"}}
+]}
