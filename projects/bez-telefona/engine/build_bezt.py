@@ -188,7 +188,7 @@ v.act(T_SEJF - s.t0 - 0.2, "kneel")
 v.hold(T_SEJF - s.t0 + 0.2, B=None)
 ks(s, [(s.t0, [-0.6, 1.6, 3.4], [1.2, 0.9, 0.9], 44), (-1, [-0.3, 1.3, 3.0], [1.4, 0.7, 0.9], 40)], focus="hero", ap=5)
 day(1, S[2], s.t1 - 0.03)
-cut.sfx(T_SEJF + 0.2, "door-close", -10)
+cut.sfx(T_SEJF + 0.2, "door-heavy-close", -12)
 cut.sfx(T_SEJF + 0.45, "usr-click-pop-bright-snap-215", -10)
 cut.card("label", A("Код") - 0.05, s.t1 - 0.03, text="КОД ОТ СЕЙФА:", sub="В ТЕЛЕФОНЕ", x=0.06, y=0.22, border="#ff4a2a")
 
