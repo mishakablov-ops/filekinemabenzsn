@@ -273,23 +273,29 @@ SKIN = '#ffe0c9'
 
 def person(loc=(0, 0, 0), heading=0.0, top='#ff8a2a', legs='#2d3550', hair='#1f2238', girl=False, h=1.75,
            pose='stand', eyes='#3a2a1a', shoes='#f4f4f4', scale_head=1.18, expr='normal', name='P', hair_style='spiky',
-           arms=None, bag=None):
+           arms=None, bag=None, stride=None):
     """Аниме-человек ~7 голов. Лицо смотрит в -Y (до поворота heading)."""
     root = bpy.data.objects.new(name, None)
     _new(root)
     s = h / 1.75
     objs = []
     msk = toon('Skin', SKIN, shade='#f0a98f', steps=(0.45,))
-    mtop = toon('Top' + top, top)
-    mleg = toon('Leg' + legs, legs if legs != 'skirt' else SKIN)
+    mtop = toon('Top' + top, top, steps=(0.22,))
+    mleg = toon('Leg' + legs, legs if legs != 'skirt' else SKIN, steps=(0.22,))
     msh = toon('Shoe' + shoes, shoes)
     mhair = toon('Hair' + hair, hair)
-    stride = 0.0
-    if pose == 'walk':
-        stride = 0.28
+    if stride is None:
+        stride = 0.28 if pose == 'walk' else 0.0
     hipz = 0.92
     # ноги
-    for side, sw in ((-1, stride), (1, -stride)):
+    if pose == 'sit':
+        for side in (-1, 1):
+            hx = 0.1 * side
+            hip, knee, ankle = (hx, 0, 0.5), (hx * 1.3, -0.44, 0.52), (hx * 1.3, -0.5, 0.1)
+            objs.append(limb(hip, knee, 0.07, mleg))
+            objs.append(limb(knee, ankle, 0.058, mleg, r2=0.05))
+            objs.append(box((0.1, 0.24, 0.08), (ankle[0], ankle[1] - 0.06, 0.04), msh, bevel=0.03, thick=0.008))
+    for side, sw in (() if pose == 'sit' else ((-1, stride), (1, -stride))):
         hx = 0.095 * side
         hip = (hx, 0, hipz)
         knee = (hx, -sw * 0.45, 0.5)
@@ -301,6 +307,7 @@ def person(loc=(0, 0, 0), heading=0.0, top='#ff8a2a', legs='#2d3550', hair='#1f2
         objs.append(limb(hip, knee, 0.068, mleg_))
         objs.append(limb(knee, ankle, 0.058, mleg_, r2=0.05))
         objs.append(box((0.1, 0.24, 0.08), (ankle[0], ankle[1] - 0.06, ankle[2] - 0.03), msh, bevel=0.03, thick=0.008))
+    nleg = len(objs)
     if girl and legs == 'skirt':
         objs.append(cyl(0.2, 0.36, (0, 0, 0.86), toon('Skirt' + top, top), r2=0.15))
     # торс
@@ -318,8 +325,8 @@ def person(loc=(0, 0, 0), heading=0.0, top='#ff8a2a', legs='#2d3550', hair='#1f2
         a = arms.get(side)
         if a is None:
             sw = (-stride if side < 0 else stride) * 0.8
-            el = (0.25 * side, -sw * 0.5, 1.12)
-            wr = (0.27 * side, -sw, 0.86)
+            el = (0.25 * side, -sw * 0.45 + 0.03, 1.13)
+            wr = (0.25 * side, -sw * 1.05 - 0.13, 0.92)
         else:
             el, wr = a
         objs.append(limb(sh, el, 0.055, mtop))
@@ -356,11 +363,14 @@ def person(loc=(0, 0, 0), heading=0.0, top='#ff8a2a', legs='#2d3550', hair='#1f2
         else:
             objs.append(sphere(1, (ex, ey - 0.006, ez), mpup,
                                scale=(0.006, 0.006, 0.008), outline=False, segs=10, rings=6))
+        if expr == 'sad':
+            objs.append(box((0.07 * scale_head, 0.012, 0.02), (ex, ey - 0.012, ez + 0.027), msk, outline=False))
         # верхнее веко/ресницы
-        objs.append(box((0.07 * scale_head, 0.008, 0.009 if not girl else 0.013), (ex, ey - 0.003, ez + 0.035),
+        lz = ez + (0.016 if expr == 'sad' else 0.035)
+        objs.append(box((0.07 * scale_head, 0.008, 0.009 if not girl else 0.013), (ex, ey - 0.014 if expr == 'sad' else ey - 0.003, lz),
                         mlid, rot=(0, -0.18 * side, 0), outline=False))
         # бровь
-        br = 0.25 * side if expr in ('angry', 'serious') else (-0.15 * side if expr == 'shock' else 0)
+        br = 0.25 * side if expr in ('angry', 'serious') else (-0.15 * side if expr == 'shock' else (-0.35 * side if expr == 'sad' else 0))
         objs.append(box((0.05, 0.006, 0.008), (ex, ey + 0.002, ez + 0.068 + (0.015 if expr == 'shock' else 0)),
                         toon('Brow' + hair, hair), rot=(0, br, 0), outline=False))
     # рот
@@ -396,7 +406,7 @@ def person(loc=(0, 0, 0), heading=0.0, top='#ff8a2a', legs='#2d3550', hair='#1f2
             t = Vector((x * scale_head * 1.25 + (0.012 if i % 2 else -0.01), -hr * 1.02, hz + hr * 0.2 - (i % 2) * 0.03))
             objs.append(limb(b0, t, hr * 0.28, mhair, r2=0.003, thick=0.006))
     else:  # long
-        objs.append(box((hr * 2.0, hr * 0.9, hr * 2.6), (0, hr * 0.55, hz - hr * 0.7), mhair, bevel=0.05))
+        objs.append(sphere(hr * 1.08, (0, hr * 0.35, hz - hr * 0.75), mhair, scale=(1.0, 0.75, 1.75), thick=0.01))
         for i, x in enumerate((-0.075, -0.035, 0.005, 0.045, 0.08)):
             b = Vector((x * scale_head, -hr * 0.55, hz + hr * 0.8))
             t = Vector((x * scale_head * 1.1, -hr * 1.0, hz + hr * 0.2 - (i % 2) * 0.03))
@@ -406,6 +416,9 @@ def person(loc=(0, 0, 0), heading=0.0, top='#ff8a2a', legs='#2d3550', hair='#1f2
                              hr * 0.32, mhair, r2=0.02))
     if bag:
         objs.append(box((0.26, 0.1, 0.22), (0.3, 0.02, 0.82), toon('Bag' + bag, bag), bevel=0.02))
+    if pose == 'sit':
+        for o in objs[nleg:]:
+            o.location.z -= 0.42
     for o in objs:
         o.parent = root
     bpy.context.view_layer.update()
@@ -566,3 +579,49 @@ def street(y0=-40, y1=140, side_l=-3.0, curb=1.6, road_w=9.0, ground=0.15):
     for k in range(int(L / 1.2)):
         box((curb - side_l, 0.03, 0.01), ((side_l + curb) / 2, y0 + k * 1.2, ground + 0.003), mj, outline=False)
     return xr
+
+
+def spitz(loc, heading=0.0, fur='#f2a04a', coat='#ff7eb6', name='Dog'):
+    """Шпиц в пуховике, морда в -Y."""
+    root = bpy.data.objects.new(name, None)
+    _new(root)
+    mf = toon('Fur' + fur, fur, shade='#c46a2a', hi='#ffd49a')
+    mc = toon('Coat' + coat, coat, shade='#c4508a', hi='#ffd0ea', steps=(0.3,))
+    mk = flat('Nose', '#1a1420')
+    obs = []
+    obs.append(sphere(0.17, (0, 0.05, 0.28), mf, scale=(1, 1.3, 0.9), thick=0.008))
+    for k in range(5):  # стёганые сегменты пуховика
+        obs.append(sphere(0.165, (0, -0.1 + k * 0.075, 0.31), mc, scale=(1.2, 0.4, 1.05), thick=0.006))
+    obs.append(sphere(0.12, (0, -0.15, 0.4), mc, scale=(1.3, 0.8, 0.7), thick=0.006))  # воротник-капюшон
+    obs.append(box((0.06, 0.02, 0.03), (0.1, -0.13, 0.3), toon('Logo', '#ffffff'), outline=False))
+    # голова с гривой
+    obs.append(sphere(0.15, (0, -0.2, 0.45), mf, scale=(1.15, 1, 1.0), thick=0.008))
+    obs.append(sphere(0.12, (0, -0.24, 0.5), mf, thick=0.008))
+    obs.append(sphere(0.05, (0, -0.35, 0.47), mf, scale=(1, 1.2, 0.9), thick=0.006))
+    obs.append(sphere(0.018, (0, -0.415, 0.48), mk, outline=False))
+    for sd in (-1, 1):
+        obs.append(sphere(0.022, (0.05 * sd, -0.335, 0.55), flat('DogEye', '#120c14'), outline=False))
+        obs.append(sphere(0.007, (0.045 * sd, -0.352, 0.557), flat('EyeW', '#ffffff'), outline=False))
+        obs.append(cyl(0.04, 0.09, (0.065 * sd, -0.24, 0.64), mf, r2=0.004, rot=(0, 0.3 * sd, 0), thick=0.006))
+        for fy in (-0.07, 0.17):
+            obs.append(cyl(0.04, 0.16, (0.085 * sd, fy, 0.08), mf, thick=0.006))
+            obs.append(sphere(0.042, (0.085 * sd, fy - 0.01, 0.02), mf, scale=(1, 1.2, 0.6), outline=False))
+    obs.append(sphere(0.11, (0, 0.24, 0.48), mf, scale=(0.8, 1.0, 1.1), thick=0.008))  # хвост-бублик
+    obs.append(sphere(0.012, (0, -0.38, 0.43), flat('Mouth', '#7a2b35'), outline=False))
+    for o in obs:
+        o.parent = root
+    root.location = loc
+    root.rotation_euler = (0, 0, heading)
+    return root
+
+
+def receipts(center, n=40, spread=(3, 2, 3), seed=0):
+    """Падающие чеки: белые полоски с серыми строками, наклонены по-разному."""
+    rng = random.Random(seed)
+    mp = toon('Receipt', '#fbfaf5', shade='#b8bed0', steps=(0.3,))
+    ml = flat('RLine', '#9aa0b0', 1.0)
+    cx, cy, cz = center
+    for i in range(n):
+        loc = (cx + rng.uniform(-1, 1) * spread[0], cy + rng.uniform(-1, 1) * spread[1], cz + rng.uniform(-1, 1) * spread[2])
+        rot = (rng.uniform(0, 3), rng.uniform(0, 3), rng.uniform(0, 3))
+        b = box((0.08, 0.004, 0.16), loc, mp, rot=rot, thick=0.003)

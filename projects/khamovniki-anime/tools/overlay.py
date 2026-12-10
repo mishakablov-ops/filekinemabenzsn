@@ -11,18 +11,18 @@ def f(p, s): return ImageFont.truetype(p, s)
 def caption(img, lead, punch, y=250):
     d = ImageDraw.Draw(img)
     W = img.width
-    fl = f(FM, 46)
+    fl = f(FM, 40)
     tw = d.textlength(lead, font=fl)
     d.text(((W - tw) / 2, y), lead, font=fl, fill=(240, 240, 245), stroke_width=5, stroke_fill=(20, 18, 30))
-    fp = f(FB, 96)
+    fp = f(FB, 78)
     lines = punch.split('\n')
-    yy = y + 75
+    yy = y + 62
     for ln in lines:
         tw = d.textlength(ln, font=fp)
         x = (W - tw) / 2
-        d.rounded_rectangle((x - 26, yy - 6, x + tw + 26, yy + 112), 18, fill=ORANGE, outline=(20, 18, 30), width=6)
+        d.rounded_rectangle((x - 22, yy - 4, x + tw + 22, yy + 92), 16, fill=ORANGE, outline=(20, 18, 30), width=6)
         d.text((x, yy), ln, font=fp, fill=(255, 255, 255), stroke_width=6, stroke_fill=(20, 18, 30))
-        yy += 130
+        yy += 108
 
 def scanner(img, cx, cy, level, label, col):
     ov = Image.new('RGBA', img.size, (0, 0, 0, 0))
@@ -141,6 +141,18 @@ def receipt(path):
     ctr('единственное бесплатное в Хамовниках', 1760, f(FM, 38), (255, 214, 170))
     img.convert('RGB').save(path, quality=92)
 
+def hooks():
+    h = Image.open('full/h1.png').convert('RGBA')
+    scanner(h, 540, 960, 0.0, 'БАЛАНС: 0 ₽', (255, 60, 70))
+    caption(h, 'Один день в Хамовниках.', 'Я ОБНУЛИЛСЯ', y=230)
+    h.convert('RGB').save('out/h1-hook-A-obnulilsya.jpg', quality=92)
+    b = Image.open('full/hb.png').convert('RGBA')
+    speedlines(b, 300, 900, r0=480, n=60, seed=3)
+    caption(b, 'Шпиц в Хамовниках', 'ОДЕТ ЛУЧШЕ ТЕБЯ', y=230)
+    b.convert('RGB').save('out/h2-hook-B-shpic.jpg', quality=92)
+
+if __name__ == '__main__' and 'hooks' in sys.argv:
+    hooks(); sys.exit()
 if __name__ == '__main__':
     src = 'full/'
     a = Image.open(src + 'a.png').convert('RGBA')
