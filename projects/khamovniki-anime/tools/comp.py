@@ -110,10 +110,10 @@ def rewind_lines(im, k):
 
 
 def split_3b(tl):
-    top = shot_img('3a', SHOTS_DUR['3a'] - 0.05, SHOTS_DUR['3a'])
+    top = shot_img('3a', 0.3, SHOTS_DUR['3a'])
     bot = shot_img('1a', 1.0, SHOTS_DUR['1a'])
     im = Image.new('RGBA', (W, H), (20, 18, 30, 255))
-    im.paste(top.crop((0, 500, W, 1460)), (0, 0))
+    im.paste(top.crop((0, 120, W, 1080)), (0, 0))
     im.paste(bot.crop((0, 380, W, 1340)), (0, 960))
     d = ImageDraw.Draw(im)
     d.rectangle((0, 950, W, 970), fill=(20, 18, 30))
@@ -127,7 +127,7 @@ def split_3b(tl):
         sd.text(((900 - sd.textlength(t, font=f)) / 2, 80), t, font=f, fill=(216, 40, 58, 255))
         st = st.rotate(-12, expand=True, resample=Image.BICUBIC)
         st = st.resize((int(st.width * sc), int(st.height * sc)))
-        im.alpha_composite(st, (W // 2 - st.width // 2, 740 - st.height // 2))
+        im.alpha_composite(st, (W // 2 - st.width // 2, 1000 - st.height // 2))
     return im
 
 
