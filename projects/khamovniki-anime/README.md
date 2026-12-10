@@ -7,3 +7,10 @@
 
 ## Журнал версий
 - сценарий v1 10.12 — отправлен mike.
+
+## Пробные кадры (10.12)
+`blender/anime_kit.py` — аниме-набор: cel-заливка (Shader to RGB → ступенчатый ColorRamp → Emission), контуры inverted hull
+(Solidify + чёрный материал с backface culling и `use_backface_culling_shadow`, иначе рябь теней), небо-градиент, облака,
+аниме-люди (большие глаза, колючие волосы конусами), особняки, «гелики». `blender/shot_a|b|c.py` — Остоженка, кофейня, витрина.
+`tools/overlay.py` — титры, сканер кошелька, линии скорости, концовка-чек. Рендер Eevee в облаке: нужен `apt install libegl1`
+и `VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json`, ~30 с/кадр 1080×1920. Кадры: project-files `khamovniki-anime/kadry-1012/`.
