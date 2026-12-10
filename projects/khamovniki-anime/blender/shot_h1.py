@@ -3,8 +3,8 @@ sys.path.insert(0, '/home/user/filekinemabenzsn/projects/khamovniki-anime/blende
 import anime_kit as K
 out, scale = sys.argv[-2], float(sys.argv[-1])
 K.reset(); K.setup(int(1080*scale), int(1920*scale), samples=16)
-K.sky(top='#070b26', mid='#1a2257', horizon='#4a3f7a')
-K.sun(0.9, rot=(math.radians(60), 0, math.radians(160)), col='#9fb4ff')
+K.sky(top='#141a4a', mid='#33307a', horizon='#8a5aa8', strength=1.3)
+K.sun(1.6, rot=(math.radians(60), 0, math.radians(160)), col='#9fb4ff')
 G = 0.0
 K.box((80, 30, 0.1), (0, 5, -0.05), K.toon('Path', '#6f6a78', shade='#45405a'), outline=False)
 K.box((200, 200, 0.1), (0, 110, -0.08), K.toon('GrassN', '#2c4a3e', shade='#1a2e2a'), outline=False)
@@ -69,6 +69,12 @@ K.cyl(0.07, 4.5, (1.6, 0.4, 2.25), iron, thick=0.01, verts=10)
 K.sphere(0.25, (1.6, 0.4, 4.6), K.flat('LampN', '#ffe7a8', 2.5), outline=False)
 K.point((1.6, 0.2, 4.2), energy=900, col='#ffd38a', r=0.4)
 K.point((0.3, -2.2, 1.6), energy=60, col='#8fa0ff', r=1.0)
+# неоновый киоск слева: делает ночь яркой
+K.box((1.6, 1.4, 2.6), (-2.7, 1.2, 1.3), K.toon('Kiosk', '#2a2f55', shade='#1a1d3a'), thick=0.015)
+K.box((1.5, 0.05, 1.1), (-2.7, 0.48, 1.5), K.flat('KioskWin', '#ffd9a0', 1.6), outline=False)
+K.text('24/7 КОФЕ', 0.28, (-2.7, 0.46, 2.35), K.flat('Neon', '#ff4fb4', 4.0))
+K.point((-2.4, -0.2, 2.2), energy=500, col='#ff5fc0', r=0.6)
+K.point((-0.4, -1.6, 1.7), energy=160, col='#ffd9b0', r=0.8)
 # урна
 K.cyl(0.2, 0.6, (-1.15, 0.2, 0.3), iron, r2=0.17, thick=0.008)
 # герой: сидит, опустошённый
@@ -77,7 +83,7 @@ K.person((0.0, 0.12, 0.03), heading=0.0, top='#ff8a2a', legs='#2b3350', pose='si
 # пустой кошелёк в руке
 K.box((0.16, 0.03, 0.11), (0.0, -0.44, 0.58), K.toon('Wallet', '#3a2a24'), rot=(0.4, 0, 0), thick=0.005)
 # чеки в воздухе и на земле
-K.receipts((0, -0.4, 1.7), n=45, spread=(1.6, 1.1, 1.3), seed=1)
+REC = K.receipts((0, -0.4, 2.2), n=55, spread=(1.7, 1.2, 1.8), seed=1)
 rngg = random.Random(9)
 mp = K.toon('Receipt', '#fbfaf5', shade='#b8bed0', steps=(0.3,))
 for i in range(30):

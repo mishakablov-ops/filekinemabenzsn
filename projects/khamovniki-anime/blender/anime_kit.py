@@ -30,6 +30,7 @@ def setup(w=1080, h=1920, samples=16):
     sc.render.engine = 'BLENDER_EEVEE'
     sc.render.resolution_x, sc.render.resolution_y = w, h
     sc.render.resolution_percentage = 100
+    sc.render.fps = 30
     sc.eevee.taa_render_samples = samples
     sc.view_settings.view_transform = 'Standard'
     sc.view_settings.look = 'None'
@@ -201,13 +202,13 @@ def limb(a, b, r, m, r2=None, thick=0.008):
     return ob
 
 
-def text(body, size, loc, m, rot=(math.pi / 2, 0, 0), align='CENTER', extrude=0.01, outline=False):
+def text(body, size, loc, m, rot=(math.pi / 2, 0, 0), align='CENTER', extrude=0.01, outline=False, font=None):
     global _font
     if _font is None:
         _font = bpy.data.fonts.load(FONT_PATH)
     cu = bpy.data.curves.new('T', 'FONT')
     cu.body = body
-    cu.font = _font
+    cu.font = bpy.data.fonts.load(font, check_existing=True) if font else _font
     cu.size = size
     cu.extrude = extrude
     cu.align_x = align
@@ -621,7 +622,98 @@ def receipts(center, n=40, spread=(3, 2, 3), seed=0):
     mp = toon('Receipt', '#fbfaf5', shade='#b8bed0', steps=(0.3,))
     ml = flat('RLine', '#9aa0b0', 1.0)
     cx, cy, cz = center
+    out = []
     for i in range(n):
         loc = (cx + rng.uniform(-1, 1) * spread[0], cy + rng.uniform(-1, 1) * spread[1], cz + rng.uniform(-1, 1) * spread[2])
         rot = (rng.uniform(0, 3), rng.uniform(0, 3), rng.uniform(0, 3))
         b = box((0.08, 0.004, 0.16), loc, mp, rot=rot, thick=0.003)
+        out.append(b)
+    return out
+
+
+# ---------- анимация ----------
+def key_cam(cam, frame, loc, target, lens=None):
+    from mathutils import Vector
+    cam.location = loc
+    d = Vector(target) - Vector(loc)
+    cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
+    cam.keyframe_insert('location', frame=frame)
+    cam.keyframe_insert('rotation_euler', frame=frame)
+    if lens:
+        cam.data.lens = lens
+        cam.data.keyframe_insert('lens', frame=frame)
+
+
+def walker(loc, heading, speed, frames, step_frames=8, **kw):
+    """Прохожий в ограниченной аниме-анимации: две позы шага сменяются каждые step_frames кадров,
+    корень едет со скоростью speed (м/с) по направлению взгляда."""
+    fps = bpy.context.scene.render.fps
+    mover = bpy.data.objects.new('Walker', None)
+    _new(mover)
+    st = kw.pop('stride', 0.26)
+    nm = kw.pop('name', 'W')
+    pa = person((0, 0, 0), 0.0, pose='walk', stride=st, name=nm + 'a', **kw)
+    pb = person((0, 0, 0), 0.0, pose='walk', stride=-st, name=nm + 'b', **kw)
+    for p in (pa, pb):
+        p.parent = mover
+    mover.rotation_euler = (0, 0, heading)
+    d = Vector((math.sin(heading), -math.cos(heading), 0))
+    f0, f1 = frames
+    for f in (f0, f1):
+        mover.location = Vector(loc) + d * speed * (f - f0) / fps
+        mover.keyframe_insert('location', frame=f)
+    _lin(mover)
+    s = pa.scale.copy()
+    for k, f in enumerate(range(f0, f1 + 1, step_frames)):
+        a = (k % 2 == 0)
+        pa.scale = s if a else (0.0001, 0.0001, 0.0001)
+        pb.scale = (0.0001, 0.0001, 0.0001) if a else s
+        pa.keyframe_insert('scale', frame=f)
+        pb.keyframe_insert('scale', frame=f)
+    _const(pa); _const(pb)
+    return mover
+
+
+def _iter_fcurves(ob):
+    ad = ob.animation_data
+    if not ad or not ad.action:
+        return []
+    act = ad.action
+    if hasattr(act, 'fcurves') and len(getattr(act, 'fcurves', [])):
+        return list(act.fcurves)
+    out = []
+    for layer in getattr(act, 'layers', []):
+        for strip in layer.strips:
+            for cb in strip.channelbags:
+                out.extend(cb.fcurves)
+    return out
+
+
+def _lin(ob):
+    for fc in _iter_fcurves(ob):
+        for kp in fc.keyframe_points:
+            kp.interpolation = 'LINEAR'
+
+
+def _const(ob):
+    for fc in _iter_fcurves(ob):
+        for kp in fc.keyframe_points:
+            kp.interpolation = 'CONSTANT'
+
+
+def fall(objs, f0, f1, speed=0.9, seed=0):
+    """Чеки падают и кувыркаются (линейно)."""
+    rng = random.Random(seed)
+    fps = bpy.context.scene.render.fps
+    T = (f1 - f0) / fps
+    for o in objs:
+        z0 = o.location.z
+        r0 = o.rotation_euler.copy()
+        o.keyframe_insert('location', frame=f0)
+        o.keyframe_insert('rotation_euler', frame=f0)
+        o.location.z = z0 - speed * T * rng.uniform(0.7, 1.3)
+        o.location.x += rng.uniform(-0.3, 0.3) * T
+        o.rotation_euler = (r0.x + rng.uniform(-3, 3) * T, r0.y + rng.uniform(-3, 3) * T, r0.z + rng.uniform(-2, 2) * T)
+        o.keyframe_insert('location', frame=f1)
+        o.keyframe_insert('rotation_euler', frame=f1)
+        _lin(o)

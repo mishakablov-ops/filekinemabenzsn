@@ -36,14 +36,14 @@ def scanner(img, cx, cy, level, label, col):
         x2, y2 = cx + math.cos(math.radians(a)) * (r + 68), cy + math.sin(math.radians(a)) * (r + 68)
         d.line((x1, y1, x2, y2), fill=col + (230,), width=5)
     # панель
-    px, py = cx + 150, cy - 290
+    px, py = cx + 150, cy - 60
     px = min(px, img.width - 460)
     d.rounded_rectangle((px, py, px + 420, py + 170), 16, fill=(12, 16, 30, 205), outline=col + (255,), width=4)
     d.text((px + 22, py + 16), 'СКАНЕР КОШЕЛЬКА', font=f(FM, 30), fill=col + (255,))
     d.rectangle((px + 22, py + 66, px + 398, py + 100), outline=col + (255,), width=3)
     d.rectangle((px + 27, py + 71, px + 27 + int(366 * level), py + 95), fill=col + (255,))
     d.text((px + 22, py + 114), label, font=f(FM, 34), fill=(255, 255, 255, 255))
-    d.line((px, py + 170, cx + 70, cy - 110), fill=col + (230,), width=4)
+    d.line((px, py + 40, cx + 120, cy - 40), fill=col + (230,), width=4)
     img.alpha_composite(ov)
 
 def speedlines(img, cx, cy, r0=430, n=90, seed=1):
