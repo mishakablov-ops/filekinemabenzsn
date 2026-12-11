@@ -4,6 +4,7 @@
 |---|---|---|---|---|
 | **Гибрид** | `/gibrid` | KINEMA целиком (three.js), без Blender | [`gibrid/README.md`](gibrid/README.md) | утверждён 23.10.2026 |
 | **Блендер** | `/blender` | сцены в Blender на ПК + сборка в KINEMA | [`blender/README.md`](blender/README.md) | утверждён 23.10.2026 |
+| Аниме | «в аниме-стиле» | Blender (cel-заливка + контуры) + сборка PIL/ffmpeg | [`anime/README.md`](anime/README.md) | тест с 11.12.2026 |
 | Стиль 1 · Классика | (внутри «Блендера») | Blender, модели из кода, живой главный герой | [`01-klassika/README.md`](01-klassika/README.md) | утверждён 22.10.2026, **обновлён 28.10.2026** (эталон «Каждому по способности») |
 
 Если стиль не назван — спросить пользователя. Стили 2–6 на скачанных паках (Kenney, Quaternius, Poly Haven)
