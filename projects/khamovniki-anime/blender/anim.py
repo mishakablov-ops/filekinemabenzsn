@@ -131,14 +131,14 @@ def build(shot, scale):
         dog = [o for o in bpy.data.objects if o.name == 'Dog'][0]
         dog.keyframe_insert('location', frame=1)
         for f in range(1, nf + 1, 4):   # шажки: подпрыгивание
-            dog.location = (-0.6, -1.6 - 1.0 * (f - 1) / FPS, G + (0.02 if (f // 4) % 2 else 0.0))
+            dog.location = (-0.6, -1.6 - 0.45 * (f - 1) / FPS, G + (0.02 if (f // 4) % 2 else 0.0))
             dog.keyframe_insert('location', frame=f)
-        K.walker((-0.25, -0.75, G), 0.1, 1.0, (1, nf), step_frames=8, top='#f3e6d8', legs='skirt', girl=True,
+        K.walker((-0.25, -0.75, G), 0.1, 0.45, (1, nf), step_frames=8, top='#f3e6d8', legs='skirt', girl=True,
                  hair_style='long', hair='#e6c27a', bag='#c98a4a', name='Own', expr='smile', stride=0.2)
         crowd(10, (-2.4, 0.4), (4, 35), nf, seed=3)
         c = cam()
         K.key_cam(c, 1, (-0.45, -2.9, 0.32), (-0.5, 0.5, 1.05), 22)
-        K.key_cam(c, nf, (-0.5, -4.0, 0.34), (-0.5, -0.5, 1.0), 22)
+        K.key_cam(c, nf, (-0.5, -2.75 - 0.5 * SHOTS['3a'], 0.34), (-0.5, 0.5 - 0.45 * SHOTS['3a'], 1.0), 22)
         leash = bpy.data.objects.get('Leash')
         if leash: leash.hide_render = True
     elif shot == '4a':
@@ -150,7 +150,7 @@ def build(shot, scale):
         build_door()
         c = cam()
         K.key_cam(c, 1, (0.2, -3.2, 1.7), (0.0, 0.0, 1.8), 30)
-        K.key_cam(c, nf, (0.15, -1.6, 0.9), (0.0, -0.3, 0.05), 34)
+        K.key_cam(c, nf, (0.25, -1.9, 0.95), (0.2, -0.8, 0.2), 34)
     elif shot == '5a':
         build_embankment(nf)
         c = cam()
