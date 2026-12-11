@@ -4,7 +4,12 @@ import bpy, bmesh, math, random
 from mathutils import Matrix, Euler
 from mathutils import Vector
 
-FONT_PATH = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+import os as _os
+_FD = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'fonts')
+FONT_PATH = next((p for p in (_os.path.join(_FD, 'DejaVuSans-Bold.ttf'), '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+                              r'C:\Windows\Fonts\arialbd.ttf') if _os.path.exists(p)), None)
+FONT_INTER = next((p for p in (_os.path.join(_FD, 'Inter-Bold.otf'), '/usr/share/fonts/opentype/inter/Inter-Bold.otf',
+                               r'C:\Windows\Fonts\arialbd.ttf') if _os.path.exists(p)), None)
 _font = None
 _mats = {}
 OUTLINE = None

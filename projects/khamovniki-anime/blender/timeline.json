@@ -1,0 +1,107 @@
+[
+ {
+  "shot": "H1",
+  "start": 0.0,
+  "end": 2.812,
+  "voice_at": 0.05,
+  "voice_len": 2.642
+ },
+ {
+  "shot": "H2",
+  "start": 2.812,
+  "end": 4.043,
+  "voice_at": 2.812,
+  "voice_len": 1.111
+ },
+ {
+  "shot": "1a",
+  "start": 4.043,
+  "end": 5.949,
+  "voice_at": 4.043,
+  "voice_len": 1.786
+ },
+ {
+  "shot": "2a",
+  "start": 5.949,
+  "end": 7.454,
+  "voice_at": 5.949,
+  "voice_len": 1.385
+ },
+ {
+  "shot": "2b",
+  "start": 7.454,
+  "end": 9.685,
+  "voice_at": 7.454,
+  "voice_len": 2.111
+ },
+ {
+  "shot": "3a",
+  "start": 9.685,
+  "end": 13.095,
+  "voice_at": 9.685,
+  "voice_len": 3.29
+ },
+ {
+  "shot": "3b",
+  "start": 13.095,
+  "end": 14.858,
+  "voice_at": 13.095,
+  "voice_len": 1.643
+ },
+ {
+  "shot": "4a",
+  "start": 14.858,
+  "end": 17.807,
+  "voice_at": 14.858,
+  "voice_len": 2.829
+ },
+ {
+  "shot": "4c",
+  "start": 17.807,
+  "end": 20.163,
+  "voice_at": 17.807,
+  "voice_len": 2.236
+ },
+ {
+  "shot": "5a",
+  "start": 20.163,
+  "end": 22.011,
+  "voice_at": 20.163,
+  "voice_len": 1.728
+ },
+ {
+  "shot": "5b",
+  "start": 22.011,
+  "end": 23.829,
+  "voice_at": 22.011,
+  "voice_len": 1.698
+ },
+ {
+  "shot": "6b",
+  "start": 23.829,
+  "end": 26.851,
+  "voice_at": 23.829,
+  "voice_len": 2.902
+ },
+ {
+  "shot": "6c",
+  "start": 26.851,
+  "end": 27.951,
+  "voice_at": 26.851,
+  "voice_len": 0.743
+ },
+ {
+  "shot": "7",
+  "start": 27.951,
+  "end": 31.299,
+  "voice_at": 27.951,
+  "voice_len": 3.028
+ },
+ {
+  "shot": "8",
+  "start": 31.299,
+  "end": 34.952,
+  "voice_at": 31.299,
+  "voice_len": 1.933
+ }
+]

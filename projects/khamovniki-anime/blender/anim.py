@@ -11,6 +11,11 @@ FPS = 30
 # план: (длительность, с)
 SHOTS = {'H1': 1.3, '1a': 2.0, '2a': 1.7, '2b': 2.3, '3a': 2.3, '4a': 2.7, '4c': 1.8, '5a': 2.3, '6b': 2.0,
          '6c': 1.3, '7': 3.7}
+_tlp = os.path.join(HERE, 'timeline.json')
+if os.path.exists(_tlp):
+    import json as _json
+    for _e in _json.load(open(_tlp)):
+        SHOTS[_e['shot']] = _e['end'] - _e['start']
 G = 0.15
 
 
@@ -268,7 +273,7 @@ def build_restaurant(shot, nf):
     K.box((0.46, 0.012, 0.3), (0, -0.25, 0.84), menu, rot=(math.radians(-60), 0, 0), thick=0.004)
     page = K.toon('Page', '#fbf6ec', shade='#d6cbb5')
     K.box((0.42, 0.014, 0.27), (0, -0.258, 0.845), page, rot=(math.radians(-60), 0, 0), outline=False)
-    font = '/usr/share/fonts/opentype/inter/Inter-Bold.otf'
+    font = K.FONT_INTER
     rot = (math.radians(30), 0, 0)
     import math as _m
     for i, (name, pr) in enumerate([('Устрицы', '₽₽₽₽'), ('Тартар', '₽₽₽₽₽'), ('Стейк', '₽₽₽₽₽₽'), ('Вода', '₽₽₽')]):
@@ -297,6 +302,11 @@ if __name__ == '__main__':
     od = os.path.join(outdir, shot)
     os.makedirs(od, exist_ok=True)
     sc.render.filepath = od + '/'
+    if os.environ.get('KH_JPEG'):
+        sc.render.image_settings.file_format = 'JPEG'
+        sc.render.image_settings.quality = 93
+    if os.environ.get('KH_SAMPLES'):
+        sc.eevee.taa_render_samples = int(os.environ['KH_SAMPLES'])
     only = argv[4] if len(argv) > 4 else None
     if only == 'proj':
         import json
