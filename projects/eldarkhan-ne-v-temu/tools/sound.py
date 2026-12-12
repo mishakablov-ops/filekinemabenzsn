@@ -90,7 +90,7 @@ BASS = [(0, 41.2, 1.4), (4, 41.2 * 2 ** (3 / 12), 0.9), (6, 41.2 * 2 ** (1 / 12)
 
 music = np.zeros(N)
 s6 = seg['s6']
-freeze_t = s6['start'] + (s6['end'] - s6['start']) * 0.42
+freeze_t = s6['start'] + (s6['end'] - s6['start']) * 0.2
 drop_back = seg['s7']['start']
 end_music = T
 bar = 0

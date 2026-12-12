@@ -340,12 +340,12 @@ def render_frame(src, tl, n, variant):
         bg = shot_img(src, 's9', int((last['end'] - last['start']) * FPS))
         return profile_end(bg, tl0, dur)
     if shot == 's6':
-        fr = int(dur * FPS * 0.42)
+        fr = int(dur * FPS * 0.2)          # стоп на «а*уеть» — дальше «ты не в тему, брааат» под титр
         if f < fr:
             img = shot_img(src, 's6', f)
-        else:  # стоп-кадр: рывок, линии, тряска
+        else:  # стоп-кадр (кадр, где очки уже сняты): рывок, линии, тряска
             k = (f - fr) / FPS
-            img = zoom(shot_img(src, 's6', fr), 1.0 + 0.5 * ease(k / 0.25), 0.5, 0.47)
+            img = zoom(shot_img(src, 's6', int(dur * FPS * 0.46)), 1.0 + 0.5 * ease(k / 0.25), 0.5, 0.47)
             speedlines(img, W / 2, H * 0.47, r0=520, seed=int(k * 15) % 4)
             img = shake(img, 10 if k < 0.6 else 4, int(k * 30))
             flash(img, 0.85 - k * 5)
