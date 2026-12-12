@@ -98,8 +98,13 @@ _vig = None
 
 
 def bloom(im, strength=0.45, thr=205):
+    """Свечение только ярких мест (фонари, гирлянды, окна, неон). thr — порог яркости 0–255."""
     small = im.convert('RGB').resize((W // 4, H // 4), Image.BILINEAR)
     lum = small.convert('L').point(lambda v: 255 if v > thr else int(255 * max(0, v - thr + 40) / 40) if v > thr - 40 else 0)
+    if thr > 220:  # днём светятся только тёплые/цветные огни, не белый снег и рубашки
+        r_, g_, b_ = small.split()
+        warm = ImageChops.subtract(r_, b_).point(lambda v: 255 if v > 45 else int(v * 255 / 45))
+        lum = ImageChops.multiply(lum, warm)
     hi = Image.composite(small, Image.new('RGB', small.size, (0, 0, 0)), lum)
     g = hi.filter(ImageFilter.GaussianBlur(7))
     g2 = hi.filter(ImageFilter.GaussianBlur(18))
@@ -199,8 +204,10 @@ def place_plate(im, shot, tl):
 
 
 def post(im, shot, tl, frozen=False):
-    strength = 0.8 if shot in NIGHT_SHOTS else (0.55 if shot in WARM_SHOTS else 0.35)
-    im = bloom(im, strength)
+    if shot in NIGHT_SHOTS:
+        im = bloom(im, 0.8, 205)
+    else:
+        im = bloom(im, 0.45 if shot in WARM_SHOTS else 0.35, 238)
     im = grade(im, shot)
     im = snow(im, shot, tl, SNOW.get(shot, 0.0), frozen)
     im = vignette(im, 0.3 if shot in NIGHT_SHOTS else 0.2)
@@ -216,13 +223,44 @@ def caption_at(im, shot, tl):
     O.caption(im, lead, punch, y=230)
 
 
+def scanner2(img, cx, cy, level, label, col):
+    """Сканер кошелька v2: тонкий прицел вокруг головы, панель сбоку и выше лица (лицо не закрывать)."""
+    ov = Image.new('RGBA', img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(ov)
+    r = 118
+    for k in range(3):
+        d.arc((cx - r - k * 18, cy - r - k * 18, cx + r + k * 18, cy + r + k * 18), 20 + k * 40, 300 + k * 30,
+              fill=col + (220 - k * 60,), width=5 - k)
+    for a in range(0, 360, 45):
+        x1, y1 = cx + math.cos(math.radians(a)) * (r + 48), cy + math.sin(math.radians(a)) * (r + 48)
+        x2, y2 = cx + math.cos(math.radians(a)) * (r + 64), cy + math.sin(math.radians(a)) * (r + 64)
+        d.line((x1, y1, x2, y2), fill=col + (220,), width=4)
+    pw, ph = 420, 170
+    if cx > W * 0.5:
+        px = cx - r - 70 - pw
+    else:
+        px = cx + r + 70
+    px = max(24, min(px, W - pw - 24))
+    py = max(470, cy - r - 150)
+    d.rounded_rectangle((px, py, px + pw, py + ph), 16, fill=(12, 16, 30, 215), outline=col + (255,), width=4)
+    d.text((px + 22, py + 16), 'СКАНЕР КОШЕЛЬКА', font=O.f(O.FM, 30), fill=(255, 255, 255, 255))
+    d.rectangle((px + 22, py + 66, px + 398, py + 100), outline=col + (255,), width=3)
+    if level > 0:
+        d.rectangle((px + 27, py + 71, px + 27 + int(366 * level), py + 95), fill=col + (255,))
+    d.text((px + 22, py + 114), label, font=O.f(O.FM, 34), fill=col + (255,))
+    ax = px + pw if px < cx else px
+    ang = math.atan2(py + ph / 2 - cy, ax - cx)
+    d.line((ax, py + ph / 2, cx + math.cos(ang) * (r + 10), cy + math.sin(ang) * (r + 10)), fill=col + (220,), width=4)
+    img.alpha_composite(ov)
+
+
 def scanner_at(im, shot, tl, level, label, col, blink=False):
     p = proj(shot, tl)
     if not p:
         return
     if blink and int(tl * 6) % 2:
         col = tuple(int(c * 0.55) for c in col)
-    O.scanner(im, int(p[0] * W), int(p[1] * H), level, label, col)
+    scanner2(im, int(p[0] * W), int(p[1] * H), level, label, col)
 
 
 def rewind_lines(im, k):
@@ -411,7 +449,7 @@ def render_frame(n):
         place_plate(im, '4a', tl)
     elif shot == '4c':
         im = post(shot_img('4c', tl, dur), '4c', tl)
-        if 0.6 < tl < 0.8:
+        if 1.1 < tl < 1.3:
             im = shake(im, 14, n)
     elif shot == '5a':
         im = post(shot_img('5a', tl, dur), '5a', tl)

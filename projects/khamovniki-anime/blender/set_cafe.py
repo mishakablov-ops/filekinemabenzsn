@@ -45,8 +45,8 @@ def build(mm=None, seed=5):
         B.cyl(0.06, 0.12, (-1.2 + k * 0.6, 2.3, 1.08), chrome, segs=10)
     for k in range(4):
         B.cyl(0.05, 0.08, (-1.3 + k * 0.25, 2.65, 1.67), V.mat('Cup', '#fbfbf8', step=0.35), segs=10, outline=0.004)
-    B.cyl(0.13, 0.4, (0.6, 2.62, 1.2), V.mat('Grinder', '#2a2a30', step=0.4), segs=12, outline=0.008)
-    B.cyl(0.16, 0.25, (0.6, 2.62, 1.55), V.mat('Hopper', '#c9d6e6', step=0.45, hi='#ffffff'), r2=0.1, segs=12, outline=0.006)
+    B.cyl(0.13, 0.4, (1.65, 2.62, 1.2), V.mat('Grinder', '#2a2a30', step=0.4), segs=12, outline=0.008)
+    B.cyl(0.16, 0.25, (1.65, 2.62, 1.55), V.mat('Hopper', '#c9d6e6', step=0.45, hi='#ffffff'), r2=0.1, segs=12, outline=0.006)
     # полки с банками и кружками
     for z in (2.0, 2.6):
         B.box((3.2, 0.3, 0.05), (0.6, 3.0, z), wood, outline=0.006)
