@@ -9,6 +9,8 @@
 | [`rules/qa-checklist.md`](rules/qa-checklist.md) | что проверять перед выдачей |
 | [`rules/blender-pipeline.md`](rules/blender-pipeline.md) | пайплайн Blender, грабли, полный список правок пользователя |
 | [`rules/AGENTS-pc.md`](rules/AGENTS-pc.md) | инструкции, которые лежали в корне папки на ПК (пути в них — ПК-шные, см. таблицу в корневом README) |
+| [`business/leads-guide.md`](business/leads-guide.md) | где искать лидов: биржи РФ и зарубежные, рассылки, маркетинг, риски (10.12.2026) |
+| [`business/avito-uslugi.md`](business/avito-uslugi.md) | как оформить Авито Услуги пошагово (10.12.2026) |
 
 Эти файлы — правила **канала aipollon**; они главнее общих правил движка в `kinema/skills/reel-studio/references/`
 (там универсальная версия для всех пользователей KINEMA).
