@@ -94,13 +94,17 @@ def shot_night(shot, nf):
     sad.update({'head': (18, 0, 0), 'neck': (10, 0, 0), 'chest': (10, 0, 0)})
     V.set_pose(hero, sad, frame=1)
     if shot == 'H1':
+        # хук: с первого кадра лицо героя крупно и видно, шок через ~1 с, камера наезжает
+        sad0 = dict(sad)
+        sad0.update({'head': (8, 0, 0), 'neck': (5, 0, 0)})
+        V.set_pose(hero, sad0, frame=1)
         up = dict(sad)
         up.update({'head': (-2, 0, 0), 'neck': (2, 0, 0)})
-        V.set_pose(hero, up, frame=int(nf * 0.55))
+        V.set_pose(hero, up, frame=int(nf * 0.36))
         V.expr_key(hero, 'sad', 1)
-        V.expr_key(hero, 'shock', int(nf * 0.55))
-        cam = K.camera((0.6, -2.9, 0.95), (0.0, 0.5, 1.5), lens=24)
-        cam_path(cam, 1, nf, (0.6, -2.9, 0.95), (0.22, -1.25, 1.2), (0.0, 0.5, 1.45), (0.0, 0.5, 1.42), 24, 30)
+        V.expr_key(hero, 'shock', int(nf * 0.36))
+        cam = K.camera((0.35, -1.6, 1.12), (0.0, 0.5, 1.42), lens=32)
+        cam_path(cam, 1, nf, (0.35, -1.6, 1.12), (0.15, -0.95, 1.25), (0.0, 0.5, 1.42), (0.0, 0.5, 1.4), 32, 36)
     else:
         V.blinks(hero, 1, nf, base='sad', seed=7)
         cam = K.camera((0.25, -1.4, 1.2), (0.0, 0.5, 1.4), lens=30)

@@ -27,7 +27,7 @@ _cache = {}
 
 def frames(shot):
     if shot not in _cache:
-        _cache[shot] = sorted(glob.glob(os.path.join(SRC, shot, '*.png')))
+        _cache[shot] = sorted(glob.glob(os.path.join(SRC, shot, '*.png')) + glob.glob(os.path.join(SRC, shot, '*.jpg')))
     return _cache[shot]
 
 
@@ -275,7 +275,7 @@ def rewind_lines(im, k):
 
 
 def split_3b(tl):
-    top = post(shot_img('3a', SHOTS_DUR['3a'] * 0.6, SHOTS_DUR['3a']), '3a', 2.0)
+    top = post(shot_img('3a', min(SHOTS_DUR['3a'] - 0.05, SHOTS_DUR['3a'] * 0.45 + tl), SHOTS_DUR['3a']), '3a', 2.0 + tl)
     bot = post(shot_img('3bh', tl, SHOTS_DUR['3b']), '3bh', tl)
     im = Image.new('RGBA', (W, H), (20, 18, 30, 255))
     im.paste(top.crop((0, 300, W, 1260)), (0, 0))
@@ -327,7 +327,7 @@ def menu_6c(tl):
             d.ellipse((x, y + 50, x + 6, y + 56), fill=(150, 140, 130))
         d.text((930 - d.textlength(b, font=O.f(O.FB, 66)), y - 4), b, font=O.f(O.FB, 66), fill=(216, 40, 58))
     k = min(1.0, max(0.0, (tl - 0.12) / 0.12))
-    im = zoom(im, 1.0 + 1.3 * k, 0.74, 0.55)
+    im = zoom(im, 1.0 + 1.3 * k + 0.35 * max(0.0, tl - 0.24), 0.74, 0.55 + 0.04 * max(0.0, tl - 0.24))
     if 0.12 < tl < 0.3:
         im = shake(im, 14, int(tl * 100))
     return im
@@ -339,6 +339,8 @@ def receipt_8(tl):
     rng = random.Random(7)
     for i in range(40):
         x, y, r = rng.randint(0, W), rng.randint(0, H), rng.randint(30, 110)
+        x = (x + int(tl * (14 + i % 7 * 6))) % (W + 200) - 100
+        y = int(y - tl * (8 + i % 5 * 4))
         d.ellipse((x - r, y - r, x + r, y + r), fill=(255, 190, 110, 255) if i % 3 else (255, 140, 90, 255))
     im = im.filter(ImageFilter.GaussianBlur(28))
     im.alpha_composite(Image.new('RGBA', (W, H), (20, 12, 28, 120)))
@@ -381,7 +383,7 @@ def receipt_8(tl):
     p.rounded_rectangle((40, 820, 700, 930), 26, fill=(120, 190, 120) if subbed else O.ORANGE, outline=(20, 18, 30), width=5)
     ctr('ВЫ ПОДПИСАНЫ ✓' if subbed else 'ПОДПИСАТЬСЯ', 846, O.f(O.FB, 50), (255, 255, 255))
     crop = paper.crop((0, full + 30 - L - 30 if L < full else 0, 740, full + 30)) if False else paper.crop((0, max(0, full + 30 - L), 740, full + 30))
-    im.alpha_composite(crop, (170, 500))
+    im.alpha_composite(crop, (170, 500 + int(7 * math.sin(tl * 2.6))))
     # курсор
     if tl > 1.8:
         k2 = min(1.0, (tl - 1.8) / 0.6)
@@ -456,8 +458,9 @@ def render_frame(n):
         place_plate(im, '5a', tl)
     elif shot == '5b':
         im = post(shot_img('5a', SHOTS_DUR['5a'] * 0.75, SHOTS_DUR['5a']), '5a', 0.9, frozen=True)
+        im = zoom(im, 1.0 + 0.08 * tl / dur, 0.62, 0.42)
         im = ImageEnhance.Color(im).enhance(0.35)
-        O.speedlines(im, 540, 900, r0=420, n=80, seed=5)
+        O.speedlines(im, 540, 900, r0=420, n=80, seed=5 + n // 2)
         if tl < 0.08:
             im = flash(im, 0.8)
         tags_5b(im, tl)
@@ -473,7 +476,7 @@ def render_frame(n):
         im = post(shot_img('7', tl, dur), '7', tl)
         scanner_at(im, '7', tl, 0.0, 'БАЛАНС: 0 ₽', (255, 60, 70), blink=True)
     else:
-        im = receipt_8(tl)
+        im = zoom(receipt_8(tl), 1.0 + 0.035 * tl / dur, 0.5, 0.5)
         if tl > dur - 0.5:  # чек уезжает вверх, под ним снова кадр H1 → петля
             k = (tl - dur + 0.5) / 0.5
             base = post(shot_img('H1', 0.0, SHOTS_DUR['H1']), 'H1', 0.0)
