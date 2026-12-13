@@ -312,7 +312,6 @@ def render_frame(src, tl, n):
         rec_ui(img, t, 'REC' if shot == 's1' else 'REC')
     if shot == 's6':
         phone_flashes(img, tl0)
-        rec_ui(img, t, 'REC')
     if shot == 's4b':
         sparkles(img, tl0)
     if shot == 's3':
