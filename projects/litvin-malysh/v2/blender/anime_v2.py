@@ -428,14 +428,20 @@ def face_atlas(key, iris=('#3b2412', '#c9853a'), girl=False, brow='#1f2238', lip
             if ex == 'shock':
                 eh *= 1.15
                 ew *= 1.05
-            if ex == 'serious':
+            if ex in ('serious', 'angry', 'yell', 'growl'):
                 eh *= 0.72
+            if ex == 'smirk':
+                eh *= 0.6
             if ex == 'sad':
                 eh *= 0.8
             # брови
             by = cy - eh * 0.95 - (0.012 / Hh * S if ex == 'shock' else 0)
             bx0, bx1 = cx - side * ew * 0.55, cx + side * ew * 0.62
-            if ex in ('serious', 'rub'):
+            if ex in ('angry', 'yell', 'growl'):
+                p0, p1 = (bx0, by + eh * 0.55), (bx1, by - eh * 0.22)
+            elif ex == 'smirk':
+                p0, p1 = ((bx0, by + eh * 0.3), (bx1, by + eh * 0.05)) if side < 0 else ((bx0, by - eh * 0.2), (bx1, by - eh * 0.35))
+            elif ex in ('serious', 'rub'):
                 p0, p1 = (bx0, by + eh * 0.28), (bx1, by - eh * 0.1)
             elif ex == 'sad':
                 p0, p1 = (bx0, by - eh * 0.22), (bx1, by + eh * 0.18)
@@ -443,7 +449,8 @@ def face_atlas(key, iris=('#3b2412', '#c9853a'), girl=False, brow='#1f2238', lip
                 p0, p1 = (bx0, by - eh * 0.05), (bx1, by - eh * 0.12)
             else:
                 p0, p1 = (bx0, by + eh * 0.05), (bx1, by - eh * 0.06)
-            d.line([p0, ((p0[0] + p1[0]) / 2, min(p0[1], p1[1]) - eh * 0.08), p1], fill=hx(brow), width=int(S * 0.014),
+            d.line([p0, ((p0[0] + p1[0]) / 2, min(p0[1], p1[1]) - eh * 0.08), p1], fill=hx(brow),
+                   width=int(S * (0.02 if ex in ('angry', 'yell', 'growl') else 0.014)),
                    joint='curve')
             if ex == 'blink':
                 pts = [(cx - ew * 0.55, cy + eh * 0.05), (cx, cy + eh * 0.28), (cx + ew * 0.55, cy + eh * 0.05)]
@@ -462,7 +469,7 @@ def face_atlas(key, iris=('#3b2412', '#c9853a'), girl=False, brow='#1f2238', lip
             # радужка
             iw = ew * (0.34 if ex == 'shock' else 0.62)
             ih = eh * (0.5 if ex == 'shock' else 0.98)
-            icx = cx + side * ew * (0.0 if ex == 'shock' else 0.04)
+            icx = cx + side * ew * (0.0 if ex == 'shock' else 0.04) + (ew * 0.16 if ex == 'smirk' else 0.0)
             icy = cy + eh * 0.06
             if ex == 'rub':
                 d.ellipse([icx - iw / 2, icy - ih / 2, icx + iw / 2, icy + ih / 2], fill=hx('#f6c431'))
@@ -495,7 +502,7 @@ def face_atlas(key, iris=('#3b2412', '#c9853a'), girl=False, brow='#1f2238', lip
                    (cx + ew * 0.4, top), (cx + ew * 0.6, cy - eh * 0.18)]
             if side < 0:
                 lid = [(2 * cx - x, y) for x, y in lid]
-            if ex == 'sad':
+            if ex in ('sad', 'smirk'):
                 lid = [(x, y + eh * 0.12) for x, y in lid]
             d.line(lid, fill=dark, width=lw, joint='curve')
             tip = lid[-1] if side > 0 else lid[0]
@@ -536,13 +543,33 @@ def face_atlas(key, iris=('#3b2412', '#c9853a'), girl=False, brow='#1f2238', lip
             d.line([(mx - mw * 0.5, my + mw * 0.15), (mx - mw * 0.2, my), (mx + mw * 0.05, my + mw * 0.1),
                     (mx + mw * 0.3, my), (mx + mw * 0.5, my + mw * 0.15)], fill=dark, width=int(S * 0.007),
                    joint='curve')
+        elif ex == 'yell':
+            mw = mw * 1.9
+            my = my + mw * 0.05
+            d.polygon([(mx - mw * 0.62, my - mw * 0.32), (mx + mw * 0.62, my - mw * 0.32), (mx + mw * 0.42, my + mw * 0.62),
+                       (mx - mw * 0.42, my + mw * 0.62)], fill=hx('#5a1f2a'), outline=dark)
+            d.rectangle([mx - mw * 0.5, my - mw * 0.3, mx + mw * 0.5, my - mw * 0.16], fill=hx('#ffffff'))
+            d.ellipse([mx - mw * 0.3, my + mw * 0.3, mx + mw * 0.3, my + mw * 0.6], fill=hx('#d9636e'))
+            d.line([(mx - mw * 0.62, my - mw * 0.32), (mx + mw * 0.62, my - mw * 0.32), (mx + mw * 0.42, my + mw * 0.62),
+                    (mx - mw * 0.42, my + mw * 0.62), (mx - mw * 0.62, my - mw * 0.32)], fill=dark, width=int(S * 0.006))
+        elif ex in ('talk', 'growl'):
+            mw = mw * 1.7
+            d.ellipse([mx - mw * 0.32, my - mw * 0.18, mx + mw * 0.32, my + mw * 0.42], fill=hx('#5a1f2a'), outline=dark,
+                      width=int(S * 0.005))
+            d.ellipse([mx - mw * 0.18, my + mw * 0.16, mx + mw * 0.18, my + mw * 0.38], fill=hx('#d9636e'))
+        elif ex == 'smirk':
+            d.line([(mx - mw * 0.4, my + mw * 0.06), (mx, my + mw * 0.04), (mx + mw * 0.32, my - mw * 0.06),
+                    (mx + mw * 0.5, my - mw * 0.2)], fill=hx('#6b2c34'), width=int(S * 0.008), joint='curve')
+        elif ex == 'angry':
+            d.line([(mx - mw * 0.42, my + mw * 0.12), (mx, my - mw * 0.04), (mx + mw * 0.42, my + mw * 0.12)],
+                   fill=hx('#6b2c34'), width=int(S * 0.008), joint='curve')
         else:
             bend = 0.0 if ex == 'serious' else -0.12
             d.line([(mx - mw * 0.42, my), (mx, my + mw * bend * -1), (mx + mw * 0.42, my)], fill=hx('#6b2c34'),
                    width=int(S * 0.007), joint='curve')
-        if lip and ex not in ('shock', 'smile'):
+        if lip and ex not in ('shock', 'smile', 'yell', 'talk', 'growl'):
             d.ellipse([mx - mw * 0.32, my - mw * 0.1, mx + mw * 0.32, my + mw * 0.2], fill=hx(lip))
-        if blush or ex in ('shock', 'smile', 'rub'):
+        if blush or ex in ('shock', 'smile', 'rub', 'yell'):
             for side in (-1, 1):
                 bx, byy = P(0.06 * side, -0.07)
                 bl = Image.new('RGBA', (S, S), (0, 0, 0, 0))
@@ -555,6 +582,13 @@ def face_atlas(key, iris=('#3b2412', '#c9853a'), girl=False, brow='#1f2238', lip
                     x0 = bx - S * 0.03 + k * S * 0.022
                     d.line([(x0, byy + S * 0.012), (x0 + S * 0.012, byy - S * 0.012)], fill=(230, 90, 110, 200),
                            width=int(S * 0.004))
+        if ex in ('angry', 'yell', 'growl'):
+            vx, vy = P(0.075, 0.03)
+            r_ = S * 0.032
+            for a_ in (45, 135, 225, 315):
+                ca, sa = math.cos(math.radians(a_)), math.sin(math.radians(a_))
+                d.arc([vx + ca * r_ - r_ * 0.8, vy + sa * r_ - r_ * 0.8, vx + ca * r_ + r_ * 0.8, vy + sa * r_ + r_ * 0.8],
+                      a_ + 90, a_ + 270, fill=hx('#e0303a'), width=int(S * 0.008))
         tiles.append(im.resize((512, 512), Image.LANCZOS))
     atlas = Image.new('RGBA', (512 * len(tiles), 512), (0, 0, 0, 0))
     for i, t in enumerate(tiles):
