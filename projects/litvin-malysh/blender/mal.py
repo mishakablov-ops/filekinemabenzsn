@@ -39,8 +39,6 @@ def baby(loc=(0, 0, 0), heading=0.0, expr='normal', arms=None, pose='stand', top
     # пузико-торс (худи)
     obs.append(K.sphere(0.17, (0, 0, 0.47), mtop, scale=(1.0, 0.85, 1.1), thick=0.008))
     obs.append(K.cyl(0.11, 0.1, (0, 0.0, 0.6), mtop, r2=0.09, thick=0.006))
-    if costume != 'bunny' and top == '#1c1c24':
-        obs.append(K.box((0.12, 0.01, 0.05), (0, -0.147, 0.5), K.flat('HoodieLogo', '#ffffff', 1.0), outline=False))
     if costume == 'bunny':
         obs.append(K.sphere(0.06, (0, 0.15, 0.36), K.toon('BunTail', '#ffffff'), thick=0.006))
         obs.append(K.sphere(0.09, (0, -0.13, 0.47), K.toon('BunBelly', '#ffd6e6'), scale=(1, 0.4, 1.1), thick=0.004))
@@ -211,7 +209,7 @@ def crib(loc, heading=0.0):
     return root
 
 
-def toy_supercar(loc, heading=0.0, col='#f5c542', s=1.0, open_trunk=False, name='ToyCar'):
+def toy_supercar(loc, heading=0.0, col='#f5c542', s=1.0, open_trunk=False, name='ToyCar', open_top=False):
     """Детский электромобиль-суперкар (без логотипов). Перед в +X."""
     root = bpy.data.objects.new(name, None)
     K._new(root)
@@ -219,8 +217,13 @@ def toy_supercar(loc, heading=0.0, col='#f5c542', s=1.0, open_trunk=False, name=
     mg = K.toon('TGlass', '#141a28', hi='#8fb2e0', steps=(0.55,))
     mw = K.toon('Tyre', '#151518')
     obs = [K.box((1.1, 0.6, 0.22), (0, 0, 0.22), mb, bevel=0.07, thick=0.01),
-           K.box((0.45, 0.5, 0.14), (-0.08, 0, 0.38), mg, bevel=0.06, thick=0.008),
            K.box((0.2, 0.62, 0.05), (-0.5, 0, 0.4), mb, thick=0.006)]
+    if open_top:   # открытый электромобиль: сиденье, руль, лобовое стекло
+        obs.append(K.box((0.22, 0.42, 0.04), (-0.12, 0, 0.34), K.toon('CarSeat', '#1a1a22'), bevel=0.02, thick=0.004))
+        obs.append(K.box((0.05, 0.42, 0.2), (-0.24, 0, 0.44), K.toon('CarSeat', '#1a1a22'), bevel=0.02, thick=0.004))
+        obs.append(K.cyl(0.07, 0.015, (0.14, 0, 0.45), K.toon('Wheel', '#141418'), rot=(0, 1.2, 0), thick=0.004))
+    else:
+        obs.append(K.box((0.45, 0.5, 0.14), (-0.08, 0, 0.38), mg, bevel=0.06, thick=0.008))
     for sx in (-0.36, 0.36):
         for sy in (-0.3, 0.3):
             obs.append(K.cyl(0.11, 0.09, (sx, sy, 0.11), mw, rot=(math.pi / 2, 0, 0), thick=0.006))
@@ -368,7 +371,7 @@ def highchair(loc):
             K.cyl(0.025, 0.75, (x + sx, y + sy, 0.37), mw, thick=0.004, verts=8)
     K.box((0.5, 0.45, 0.06), (x, y + 0.02, 0.75), mw, bevel=0.02)
     K.box((0.5, 0.06, 0.5), (x, y + 0.24, 1.0), mw, bevel=0.02)
-    K.box((0.62, 0.28, 0.04), (x, y - 0.3, 1.02), K.toon('Tray', '#ffd6e6'), bevel=0.02)
+    K.box((0.62, 0.28, 0.04), (x, y - 0.3, 1.02), K.toon('Tray', '#bfe6ff', shade='#7aa8d0'), bevel=0.02)
 
 
 def kitchen(seed=1):
@@ -465,7 +468,6 @@ def playground(seed=4, frames=(1, 120)):
         K.mansion(x0, y0, y1, floors=6, col=col, face=1, seed=seed + i, ground=0.0)
     for i, (x0, y0, y1, col) in enumerate(((10, -6, 6, '#cfe0f2'), (10, 7, 19, '#f2e0c8'))):
         K.mansion(x0, y0, y1, floors=6, col=col, face=-1, seed=seed + 5 + i, ground=0.0)
-    K.mansion(14, 9, 25, floors=8, col='#f2d0a8', face=1, seed=seed + 9, ground=0.0) if False else None
     K.box((24, 12, 20), (0, 26, 10), K.toon('BackHouse', '#e8d0b8', shade='#a89080'), thick=0.03)
     for r in range(6):
         for c in range(9):
@@ -514,22 +516,21 @@ def matinee_hall(seed=6):
     # ёлка
     mt = K.toon('Fir', '#2a9a5a', shade='#1a5a3a', hi='#7ae08a')
     for k in range(4):
-        K.cyl(0.9 - k * 0.2, 0.7, (3.0, 3.6, 0.6 + k * 0.5), mt, r2=0.15, thick=0.008)
-    K.sphere(0.12, (3.0, 3.6, 2.6), K.flat('Star', GOLD, 2.0), outline=False)
+        K.cyl(0.9 - k * 0.2, 0.7, (1.9, 3.8, 0.6 + k * 0.5), mt, r2=0.15, thick=0.008)
+    K.sphere(0.12, (1.9, 3.8, 2.6), K.flat('Star', GOLD, 2.0), outline=False)
     for i in range(18):
         a = rng.uniform(0, 6.28); k = rng.uniform(0, 1)
-        K.sphere(0.05, (3.0 + (0.85 - 0.6 * k) * math.cos(a), 3.6 + (0.85 - 0.6 * k) * math.sin(a), 0.5 + k * 1.8),
+        K.sphere(0.05, (1.9 + (0.85 - 0.6 * k) * math.cos(a), 3.8 + (0.85 - 0.6 * k) * math.sin(a), 0.5 + k * 1.8),
                  K.flat('Orn' + str(i % 4), ['#ff3a3a', '#ffd54a', '#5ab0ff', '#ffffff'][i % 4], 1.5), outline=False)
     # надпись и снежинки
     K.text('С НОВЫМ ГОДОМ!', 0.35, (0, 4.45, 3.1), K.flat('HallTxt', '#ffffff', 1.0), rot=(math.pi / 2, 0, 0))
     for i in range(14):
         K.sphere(0.08, (rng.uniform(-5.5, 5.5), 4.45, rng.uniform(1.0, 3.4)), K.flat('Snowf', '#ffffff', 1.0),
                  scale=(1, 0.2, 1), outline=False)
-    K.garland = None
     # другие дети-снежинки и зайчики на сцене
     cols = ['#ffffff', '#ffd6e6', '#cfe6ff', '#fff0b0']
-    for j, x in enumerate((-2.6, -1.6, 1.4, 2.0)):
-        kid((x, 3.0, 0.3), heading=rng.uniform(-0.3, 0.3), top=cols[j % 4], girl=j % 2 == 0, name='SK%d' % j)
+    for j, (x, y) in enumerate(((-1.2, 3.1), (-0.75, 3.7), (0.25, 3.7), (0.6, 3.1))):
+        kid((x, y, 0.3), heading=rng.uniform(-0.3, 0.3), top=cols[j % 4], girl=j % 2 == 0, name='SK%d' % j)
     # воспитательница
     K.person((-3.4, 2.5, 0.3), heading=0.4, top='#7a4ac8', legs='skirt', girl=True, hair_style='long', name='Teacher', expr='smile')
     K.point((0, 1.0, 3.6), energy=500, col='#fff0e0', r=1.0)
@@ -562,3 +563,31 @@ def parents_row(y=-1.5, n=7, seed=0, phones=True, x0=-4.5, dx=1.5):
 def tablet(loc, rot=(0, 0, 0), screen='#ff5a7a'):
     K.box((0.32, 0.015, 0.22), loc, K.toon('Tab', '#1a1a22'), rot=rot, bevel=0.015, thick=0.004)
     K.box((0.29, 0.004, 0.19), (loc[0], loc[1] - 0.009, loc[2]), K.flat('TabScr', screen, 2.0), rot=rot, outline=False)
+
+
+def toy_moto(loc, heading=0.0, col='#e83a3a', name='Moto'):
+    """Детский мотоцикл-каталка, перед в +X."""
+    root = bpy.data.objects.new(name, None)
+    K._new(root)
+    mb = K.toon('Moto' + col, col, hi='#ffc0c0', steps=(0.4,))
+    mw = K.toon('Tyre', '#151518')
+    obs = [K.box((0.42, 0.14, 0.12), (0, 0, 0.22), mb, bevel=0.04, thick=0.006),
+           K.box((0.16, 0.12, 0.05), (-0.06, 0, 0.3), K.toon('Seat', '#1a1a22'), bevel=0.02, thick=0.004),
+           K.limb((0.18, 0, 0.24), (0.22, 0, 0.4), 0.015, K.toon('Chrome2', '#c0c6d2')),
+           K.limb((0.22, -0.12, 0.4), (0.22, 0.12, 0.4), 0.012, K.toon('Chrome2', '#c0c6d2'))]
+    for sx in (-0.2, 0.22):
+        obs.append(K.cyl(0.09, 0.05, (sx, 0, 0.09), mw, rot=(math.pi / 2, 0, 0), thick=0.005))
+    obs.append(K.box((0.02, 0.06, 0.04), (0.26, 0, 0.3), K.flat('MHead', '#e8f4ff', 2.0), outline=False))
+    for o in obs:
+        o.parent = root
+    root.location = loc
+    root.rotation_euler = (0, 0, heading)
+    return root
+
+
+def bow(loc, col='#ff3a6a', s=1.0):
+    """Подарочный бант на мотоцикле."""
+    m = K.toon('Bow' + col, col)
+    for sd in (-1, 1):
+        K.sphere(0.05 * s, (loc[0] + 0.05 * s * sd, loc[1], loc[2]), m, scale=(1.2, 0.5, 0.8), thick=0.004)
+    K.sphere(0.025 * s, loc, m, thick=0.004)
