@@ -57,7 +57,7 @@ def main():
     n_all = n_clip + int(V.END_DUR * FPS)
     tmpv = a.out + '.v.mp4'
     enc = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}',
-                            '-r', str(FPS), '-i', '-', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17',
+                            '-r', str(FPS), '-i', '-', '-c:v', 'libx264', '-preset', 'slow', '-b:v', '10M', '-maxrate', '12M', '-bufsize', '20M',
                             '-pix_fmt', 'yuv420p', '-movflags', '+faststart', tmpv], stdin=subprocess.PIPE)
     lay = {}
     cache = {}
@@ -158,7 +158,7 @@ def main():
         w.setframerate(SR)
         w.writeframes((np.clip(mix, -1, 1) * 32767).astype('<i2').tobytes())
     subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', tmpv, '-i', tmpa, '-c:v', 'copy', '-af',
-                    'loudnorm=I=-14:TP=-1.5:LRA=11', '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-shortest',
+                    V.gain_to(tmpa, -14.0), '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-shortest',
                     '-movflags', '+faststart', a.out], check=True)
     os.remove(tmpv)
     os.remove(tmpa)

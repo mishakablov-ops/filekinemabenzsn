@@ -184,6 +184,15 @@ def background(fr):
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert('RGBA')
 
 
+def gain_to(path, target=-14.0):
+    """ffmpeg filter that brings the file to `target` LUFS (one measured gain + a limiter); single-pass loudnorm
+    lands ~2.5 LU low on 10-second clips."""
+    err = subprocess.run(['ffmpeg', '-nostats', '-i', path, '-af', 'ebur128', '-f', 'null', '-'], capture_output=True,
+                         text=True).stderr
+    i_val = float([l for l in err.splitlines() if l.strip().startswith('I:')][-1].split()[1])
+    return f'volume={target - i_val:.2f}dB,alimiter=limit=0.84:level=false'
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--src', required=True)
@@ -205,7 +214,7 @@ def main():
                             'rgb24', '-'], stdout=subprocess.PIPE)
     tmpv = a.out + '.v.mp4'
     enc = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}',
-                            '-r', str(FPS), '-i', '-', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17',
+                            '-r', str(FPS), '-i', '-', '-c:v', 'libx264', '-preset', 'slow', '-b:v', '10M', '-maxrate', '12M', '-bufsize', '20M',
                             '-pix_fmt', 'yuv420p', '-movflags', '+faststart', tmpv], stdin=subprocess.PIPE)
     pw = W - 0                                      # the card: full width, 16:9
     ph = int(pw * sh / sw)
@@ -307,7 +316,7 @@ def main():
         w.setframerate(SR)
         w.writeframes((np.clip(mix, -1, 1) * 32767).astype('<i2').tobytes())
     subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', tmpv, '-i', tmpa, '-c:v', 'copy', '-af',
-                    'loudnorm=I=-14:TP=-1.5:LRA=11', '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-shortest',
+                    gain_to(tmpa, -14.0), '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-shortest',
                     '-movflags', '+faststart', a.out], check=True)
     os.remove(tmpv)
     os.remove(tmpa)
