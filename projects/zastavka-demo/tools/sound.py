@@ -193,6 +193,45 @@ def fx_layer(mix, fx, rng):
         _put(mix, fx['pulse'] + 0.02, _shimmer(0.9), 0.07)
 
 
+def coast_bed(mix, t, rng):
+    """Sea road at sunset (z05, 14.12.2026): surf below the cliff in slow swells, a light wind, two or three distant
+    gulls, the camper van pulling away at the start. All synthesised, no music."""
+    n = len(t)
+    surf = lp_fast(rng.standard_normal((n, 2)), 500.0)
+    surf /= np.abs(surf).max()
+    sw = 0.35 + 0.65 * np.clip(np.sin(2 * np.pi * (t / 4.6) + 0.6), 0, 1) ** 1.5      # a wave rolls in and washes out
+    mix += surf * 0.16 * sw[:, None]
+    wash = rng.standard_normal((n, 2))
+    wash = wash - lp_fast(wash, 2500.0)
+    wash = lp_fast(wash, 7000.0)
+    wash /= np.abs(wash).max()
+    sw2 = np.clip(np.sin(2 * np.pi * (t / 4.6) + 0.1), 0, 1) ** 3
+    mix += wash * 0.05 * sw2[:, None]
+    wind = lp_fast(rng.standard_normal((n, 2)), 700.0) - lp_fast(rng.standard_normal((n, 2)), 150.0)
+    wind /= np.abs(wind).max()
+    mix += wind * 0.05 * (0.6 + 0.4 * np.sin(2 * np.pi * t / 3.1 + 1.0))[:, None]
+    for t0, pan, amp in ((1.6, -0.5, 0.05), (2.05, -0.4, 0.035), (4.9, 0.4, 0.04)):        # distant gulls
+        L = int(0.32 * SR)
+        tt = np.arange(L) / SR
+        f = 1250 + 650 * np.sin(np.pi * tt / 0.32) ** 0.6 - 300 * tt / 0.32
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        call = np.sin(ph) + 0.5 * np.sin(2 * ph) + 0.25 * np.sin(3 * ph)
+        call *= np.sin(np.pi * tt / 0.32) ** 0.8 * (0.7 + 0.3 * np.sin(2 * np.pi * 23 * tt))
+        call = lp_fast(call[:, None], 3000.0)[:, 0] * amp
+        s0 = int(t0 * SR)
+        e0 = min(n, s0 + L)
+        mix[s0:e0, 0] += call[:e0 - s0] * (1 - pan)
+        mix[s0:e0, 1] += call[:e0 - s0] * (1 + pan)
+    L = int(3.5 * SR)                                                                      # the van pulls away
+    tt = np.arange(L) / SR
+    f = 46 - 8 * tt / 3.5
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    eng = np.sign(np.sin(ph)) * 0.4 + np.sin(2 * ph) * 0.4 + rng.standard_normal(L) * 0.3
+    eng = lp_fast(eng[:, None], 400.0)[:, 0] * np.exp(-tt / 1.1) * 0.22
+    mix[:L, 0] += eng * np.linspace(1.0, 1.4, L)
+    mix[:L, 1] += eng * np.linspace(1.0, 0.6, L)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--events', required=True)
@@ -200,6 +239,7 @@ def main():
     ap.add_argument('--sfx', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--seed', type=int, default=6)
+    ap.add_argument('--bed', default='city', help='14.12.2026: city | coast (sea road: surf, wind, gulls, a van driving off)')
     ap.add_argument('--fx', default='', help='14.12.2026: JSON from the FX line of the build (sign animation cues)')
     a = ap.parse_args()
     rng = np.random.default_rng(a.seed)
@@ -207,17 +247,20 @@ def main():
     n = int(a.dur * SR)
     t = np.arange(n) / SR
     mix = np.zeros((n, 2))
-    # city bed: low brown rumble + distant horns, slow swell
-    bed = lp_fast(rng.standard_normal((n, 2)), 180.0)
-    bed /= np.abs(bed).max()
-    mix += bed * 0.10 * (0.85 + 0.15 * np.sin(2 * np.pi * t / 5.0))[:, None]
-    horns = load(f'{a.sfx}/mbg-car-horns.wav')
-    k = int(3.2 * SR)
-    seg = horns[:min(len(horns), n - k)]
-    mix[k:k + len(seg)] += lp_fast(seg, 1500.0) * 0.06
-    crowd = load(f'{a.sfx}/mbg-crowd-dense.wav')
-    rep = np.tile(crowd, (n // len(crowd) + 1, 1))[:n]
-    mix += lp_fast(rep, 900.0) * 0.035
+    if a.bed == 'coast':
+        coast_bed(mix, t, rng)
+    else:
+        # city bed: low brown rumble + distant horns, slow swell
+        bed = lp_fast(rng.standard_normal((n, 2)), 180.0)
+        bed /= np.abs(bed).max()
+        mix += bed * 0.10 * (0.85 + 0.15 * np.sin(2 * np.pi * t / 5.0))[:, None]
+        horns = load(f'{a.sfx}/mbg-car-horns.wav')
+        k = int(3.2 * SR)
+        seg = horns[:min(len(horns), n - k)]
+        mix[k:k + len(seg)] += lp_fast(seg, 1500.0) * 0.06
+        crowd = load(f'{a.sfx}/mbg-crowd-dense.wav')
+        rep = np.tile(crowd, (n // len(crowd) + 1, 1))[:n]
+        mix += lp_fast(rep, 900.0) * 0.035
     # neon hum: grows with each lit tube
     hum = load(f'{a.sfx}/mbg-lamp-hum.wav')
     hum = np.tile(hum, (n // len(hum) + 1, 1))[:n]
