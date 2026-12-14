@@ -21,8 +21,8 @@ import pcommon as pc
 
 GF = 4.4                     # café ground floor height (the sign hangs above it)
 FH = 3.4                     # upper floors
-PAL = ['#9DAA98', '#D9896A', '#E8CFA0', '#E7C27A', '#C9785A', '#EAD9B8', '#D7A08A', '#C8AE84', '#E4B9A0', '#D6B38C',
-       '#E2B36A']                # 0 = the café: sage stucco, the red neon pops on it
+PAL = ['#E6D3AE', '#D9896A', '#E8CFA0', '#E7C27A', '#C9785A', '#EAD9B8', '#D7A08A', '#C8AE84', '#E4B9A0', '#D6B38C',
+       '#E2B36A']                # 0 = the café: warm cream stucco
 SHUT = ['#3F5E45', '#5C7F6B', '#6A4630', '#46636E', '#7A3A2C', '#4D6A54']
 
 
@@ -356,7 +356,7 @@ def lantern(B, Mx, M, x, z, lights=None, M_world=None, energy=60.0):
 
 
 def house(B, Mx, M, x0, x1, floors, rng, ground='res', depth=10.0, lit_p=0.35, bal_p=0.25, gf=4.0, fh=FH,
-          lights=None, M_world=None, skip_floor1=None, col=None, signs=None):
+          lights=None, M_world=None, skip_floor1=None, col=None, signs=None, flowers_p=0.35):
     """A house of the row in the row frame Mx (facade on y=0, body to +y). ground: res / shop / none."""
     w = x1 - x0
     xc = (x0 + x1) / 2
@@ -398,7 +398,7 @@ def house(B, Mx, M, x0, x1, floors, rng, ground='res', depth=10.0, lit_p=0.35, b
             if k == 1 and skip_floor1 and skip_floor1(x):
                 continue
             window(B, Mx, M, x, z, 1.0, wh, rng, sh, lit_p=lit_p, balcony=rng.random() < (bal_p * (1.4 if k == 1 else 1)),
-                   flowers=rng.random() < 0.35)
+                   flowers=rng.random() < flowers_p)
     if ground == 'none':
         return dict(H=H, xs=xs, gf=gf)
     # ground floor: a door with a stone surround, windows with grilles or a shop front, a lantern
@@ -734,7 +734,9 @@ def build_town(coll, rng, font, cam_zone):
     # north side: the café house in the middle, the row continues east to the corner and west down the street
     Mc = Matrix.Identity(4)
     house(B, Mc, M, -5.5, 5.5, 4, rng, ground='none', gf=GF, lit_p=0.5, bal_p=0.3, lights=lights, M_world=Mc,
-          skip_floor1=lambda x: True, col=0)
+          skip_floor1=lambda x: True, col=0, flowers_p=0.8)
+    for x in (-4.25, 4.25):                      # two big lanterns either side of the sign
+        lantern(B, None, M, x, 5.55, lights, Matrix.Identity(4), energy=70.0)
     row(B, M, (0, 0, 0), 0.0, 5.5, 14.0, rng, lights, ground='shop', floors=(3, 4), shop_p=1.0)
     rng_w = random.Random(5)
     row(B, M, (0, 0, 0), 0.0, -76.0, -5.5, rng_w, lights, floors=(3, 4), widths=(5.0, 7.5), shop_p=0.35)
