@@ -34,6 +34,9 @@ class Mats:
                     enumerate((('#FFB070', 0.9), ('#8FB0F0', 0.7), ('#E07AC0', 0.8), ('#FFD9A0', 1.2),
                               ('#7FE0D0', 0.6), ('#FF8A60', 0.7)))]
         self.blind = lib.mat('Blind', '#1A1B20', rough=0.7)
+        self.lit_up = [_em(f'AlleyWinUp{i}', c, st) for i, (c, st) in        # upper floors: dimmer than shopfronts
+                       enumerate((('#FFB070', 0.5), ('#8FB0F0', 0.4), ('#E07AC0', 0.45), ('#FFD9A0', 0.65),
+                                  ('#7FE0D0', 0.35), ('#FF8A60', 0.4)))]
         self.frame = lib.mat('AlleyFrame', '#2A2C30', rough=0.5, metal=0.5)
         self.ac = lib.mat('ACUnit', '#B9BAB5', rough=0.5, bump=0.2, bump_scale=40)
         self.dark = lib.mat('AlleyDark', '#0C0C0E', rough=0.6)
@@ -143,7 +146,7 @@ def tower(B, M, coll, font, Mx, x0, x1, floors, rng, lights, gf=4.2, fh=3.15, de
         z = gf + fh * (k - 1) + 0.9
         for x in xs:
             lit = rng.random() < 0.45
-            B.box((1.15, 0.04, 1.45), (x, -0.01, z + 0.72), rng.choice(M.lit) if lit else M.glass, Mx)
+            B.box((1.15, 0.04, 1.45), (x, -0.01, z + 0.72), rng.choice(M.lit_up) if lit else M.glass, Mx)
             B.box((1.3, 0.1, 0.08), (x, -0.05, z), M.frame, Mx)
             B.box((1.3, 0.1, 0.08), (x, -0.05, z + 1.48), M.frame, Mx)
             if lit and rng.random() < 0.5:                                             # blinds half down
@@ -235,7 +238,7 @@ def club(B, M, coll, font, rng, lights):
         z = 8.0 + k * 3.1
         for x in (-4.2, -1.4, 1.4, 4.2):
             lit = rng.random() < 0.55
-            B.box((1.6, 0.04, 1.6), (x, -0.07, z), rng.choice(M.lit[:2] + M.lit[4:]) if lit else M.glass)
+            B.box((1.6, 0.04, 1.6), (x, -0.07, z), rng.choice(M.lit_up[:2] + M.lit_up[4:]) if lit else M.glass)
             if lit:                                                                  # half-drawn blinds
                 drop = rng.uniform(0.3, 1.1)
                 for j in range(int(drop / 0.11)):
