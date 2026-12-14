@@ -1166,10 +1166,11 @@ def _build_borgo(shot, fps):
     print(f'ZASTAVKA borgo sign centre z={zc:.2f} width={sign_r["total"] * s:.2f}', flush=True)
     P = [(0.0, V((8.6, -6.3, 1.0))), (2.8, V((7.9, -7.0, 1.5))), (4.8, V((3.0, -10.3, zc - 0.8))),
          (6.0, V((0.0, -9.3, zc))), (dur, V((0.0, -8.9, zc)))]
-    T = [(0.0, V((-3.1, -3.8, 3.0))), (2.8, V((-1.4, -3.6, 3.4))), (4.8, V((0.2, 0.0, zc - 0.1))),
+    T = [(0.0, V((-3.1, -3.8, 3.0))), (1.3, V((-1.6, -2.4, 4.0))), (2.8, V((-0.4, -1.3, 4.7))),
+         (4.8, V((0.2, 0.0, zc - 0.1))),
          (6.0, V((0.0, 0.0, zc))), (dur, V((0.0, 0.0, zc)))]
-    LENS = [(0.0, V((20.0, 0, 0))), (2.8, V((21.0, 0, 0))), (4.8, V((27.0, 0, 0))), (6.0, V((38.0, 0, 0))),
-            (dur, V((38.0, 0, 0)))]
+    LENS = [(0.0, V((20.0, 0, 0))), (2.8, V((21.0, 0, 0))), (4.8, V((27.0, 0, 0))), (6.0, V((34.0, 0, 0))),
+            (dur, V((34.0, 0, 0)))]
     cup = V((fg[0] + 0.05, fg[1] - 0.05, 0.82))
     sign_pt = V((0.0, -0.45, zc))
     cam = lib.camera(tuple(P[0][1]), tuple(T[0][1]), 20.0)
@@ -1209,11 +1210,11 @@ def _build_borgo(shot, fps):
     if glow and glow.data.animation_data and glow.data.animation_data.action:
         for fc in glow.data.animation_data.action.fcurves:
             for kp in fc.keyframe_points:
-                kp.co.y *= 0.4
-                kp.handle_left.y *= 0.4
-                kp.handle_right.y *= 0.4
-    lib.bloom(0.45, 1.0, 7)
-    return dict(fill=0.15, exposure=0.6, samples=48, events=sign_r['events'], fx=sign_r['fx'])
+                kp.co.y *= 0.12
+                kp.handle_left.y *= 0.12
+                kp.handle_right.y *= 0.12
+    lib.bloom(0.3, 1.1, 6)
+    return dict(fill=0.12, exposure=0.5, samples=48, events=sign_r['events'], fx=sign_r['fx'])
 
 
 def build(shot, fps):

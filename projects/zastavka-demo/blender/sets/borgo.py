@@ -21,7 +21,8 @@ import pcommon as pc
 
 GF = 4.4                     # café ground floor height (the sign hangs above it)
 FH = 3.4                     # upper floors
-PAL = ['#E2B36A', '#D9896A', '#E8CFA0', '#E7C27A', '#C9785A', '#EAD9B8', '#D7A08A', '#C8AE84', '#E4B9A0', '#D6B38C']
+PAL = ['#9DAA98', '#D9896A', '#E8CFA0', '#E7C27A', '#C9785A', '#EAD9B8', '#D7A08A', '#C8AE84', '#E4B9A0', '#D6B38C',
+       '#E2B36A']                # 0 = the café: sage stucco, the red neon pops on it
 SHUT = ['#3F5E45', '#5C7F6B', '#6A4630', '#46636E', '#7A3A2C', '#4D6A54']
 
 
@@ -498,7 +499,7 @@ def arch_opening(B, M, x, w, h_rect, inside, coll=None):
 def trattoria(B, M, coll, rng, lights, font):
     """The café's ground floor: three arches (window, door, window), awnings, lanterns, terrace, menu, lemon trees."""
     M.frame = lib.mat('CafeFrame', '#2E4A36', rough=0.45, metal=0.1)
-    inside = lib.mat('CafeInsideB', '#000000', emit='#FFB868', emit_strength=3.4)
+    inside = lib.mat('CafeInsideB', '#000000', emit='#FFB868', emit_strength=2.0)
     for x0, x1 in ((-5.5, -4.71), (-1.69, -1.21), (1.21, 1.69), (4.71, 5.5)):    # travertine piers between arches
         B.box((x1 - x0, 0.08, GF - 0.2), ((x0 + x1) / 2, -0.04, (GF - 0.2) / 2), M.stone)
     B.box((11.0, 0.08, 0.35), (0.0, -0.04, GF - 0.375), M.stone)                    # band under the sign
@@ -519,7 +520,7 @@ def trattoria(B, M, coll, rng, lights, font):
                 B.cyl(0.035, 0.3, (x0 + 0.15 + j * 0.21, 0.6, 1.82 + k * 0.5), rng.choice(bott), n=6, r2=0.02)
     B.box((1.6, 0.04, 2.25), (0.0, 0.6, 1.12), lib.mat('CafeBack', '#6B4A33', rough=0.7))
     # awnings over the arches: deep bordeaux with a cream edge
-    aw = lib.mat('AwnBordeaux', '#6E1E22', rough=0.85, var=0.1)
+    aw = lib.mat('AwnGreen', '#1F3B2B', rough=0.85, var=0.1)
     cream = lib.mat('AwnCreamB', '#EDE1C6', rough=0.85)
     for x, w in ((-3.2, 2.9), (0.0, 2.2), (3.2, 2.9)):
         out, drop = 1.35, 0.55
@@ -606,12 +607,14 @@ def plane_tree(B, M, x, y, rng, h=8.0):
     for k in range(4):
         a = k * math.pi / 2 + 0.4
         B.seg((x, y, h * 0.5), (x + 1.6 * math.cos(a), y + 1.6 * math.sin(a), h * 0.78), 0.12, bark, n=6)
-    greens = [lib.mat(f'PlaneLeaf{i}', c, rough=0.75, var=0.2, var_scale=5, bump=0.9, bump_scale=9) for i, c in
-              enumerate(('#4C6B34', '#5E7C3B', '#3F5A2C'))]
-    for j in range(70):
-        a, r_ = rng.uniform(0, 2 * math.pi), math.sqrt(rng.random()) * 3.4
-        B.ball(rng.uniform(0.7, 1.15), (x + r_ * math.cos(a), y + r_ * math.sin(a), h * 0.8 + rng.uniform(-0.9, 1.4)),
-               rng.choice(greens), seg=12, rings=8)
+    greens = [lib.mat(f'PlaneLeaf{i}', c, rough=0.75, var=0.25, var_scale=5, bump=0.9, bump_scale=14) for i, c in
+              enumerate(('#56783A', '#6B8A43', '#47662F', '#7A9450'))]
+    for j in range(320):                        # many small clumps on a dome: reads as foliage, not as balls
+        a = rng.uniform(0, 2 * math.pi)
+        r_ = 3.6 * math.sqrt(rng.uniform(0.15, 1.0))
+        zz = h * 0.78 + 1.6 * math.sqrt(max(0.0, 1 - (r_ / 3.9) ** 2)) * rng.uniform(0.3, 1.0) + rng.uniform(-0.6, 0.4)
+        B.ball(rng.uniform(0.3, 0.58), (x + r_ * math.cos(a), y + r_ * math.sin(a), zz), rng.choice(greens),
+               scale=(1, 1, rng.uniform(0.7, 1.0)), seg=8, rings=6)
 
 
 def lamp_post(B, M, x, y, lights):
