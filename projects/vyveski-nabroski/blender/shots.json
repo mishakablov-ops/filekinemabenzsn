@@ -1,0 +1,4 @@
+{"fps": 30, "shots": [
+ {"id": "t-kofe", "set": "vitrina", "kind": "kofe", "fx": "drop", "move": "track", "dur": 5.0, "res": [1920, 1080], "preset": "dusk",
+  "brand": {"name": "Зерно", "tagline": "КОФЕЙНЯ", "font": "Lobster-Regular.ttf", "track": 0.03, "neon": "#FFB25A", "bulb": "#FFE2B0", "trim": "#B8862E"}}
+]}
