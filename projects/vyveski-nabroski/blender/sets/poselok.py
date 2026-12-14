@@ -13,7 +13,12 @@ tools/logo_shapes.py) и буквы названия с контурной по�
 
 Локальные координаты: дорога вдоль +y (x = 0 — ось дороги), въезд y = 0, z = 0 — асфальт.
 shot.brand: name, tagline, font, font_tag, logo_shapes (json), leaf (#цвет), panel (#цвет), metal (#цвет букв),
-halo (#цвет подсветки); shot: hdri, hdri_rot (градусы), sun_E.
+halo (#цвет подсветки); shot: hdri, hdri_rot (градусы), sun_E, sun_az (куда смотрит солнце, градусы от +x), haze.
+
+v2 (14.12 вечер, mike): дома как на их фото (светло-коричневый кирпич, белый второй этаж, тёмно-коричневые крыши),
+чистое небо с облаками (puresky, без пейзажа-картинки на фоне), 3D-лес и поле до горизонта, мягкая дымка вдаль и
+мягкий тёплый свет («чтобы было приятно глазам»), самшит-шары и туи, газоны вдоль всей улицы, голуби на стеле
+взлетают, когда открываются ворота, стайка скворцов над улицей. Машин и людей нет: они для платной версии.
 """
 import json
 import math
@@ -27,6 +32,7 @@ from mathutils import Matrix, Vector as V
 import lib
 import pcommon as pc
 import ph
+import birds3d
 
 F = lib.sec2f
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -122,6 +128,25 @@ def pbr(name, tex, scale=1.0, tint=None, rough_mul=1.0, bump=1.0, res='2k', hue=
         nt.links.new(nm.outputs['Normal'], p.inputs['Normal'])
     _PBR[name] = m
     return m
+
+
+_M = {}
+
+
+def mats():
+    """v2: their brick is a light brown facing brick, upper floors and belts white, roofs dark brown (their photos)."""
+    if _M:
+        return _M
+    _M.update(brick=pbr('Brick', 'brick_wall_003', scale=1.15, bump=0.7, val=1.0, tint='#FFF0DE', hue=0.515),
+              stone=lib.mat('WhiteRender', '#ECE9E2', rough=0.82, var=0.06, var_scale=4.0, bump=0.12, bump_scale=60.0),
+              roof=pbr('RoofTiles', 'grey_roof_01', scale=2.2, bump=0.8, val=0.75, tint='#7A5642'),
+              frame=lib.mat('WinFrame', '#3A2B23', rough=0.4, metal=0.2),
+              glass=lib.mat('Glass', '#1E2A33', rough=0.03, metal=0.0, spec=0.9),
+              door=lib.mat('Door', '#3B2A20', rough=0.45),
+              garage=lib.mat('GarageDoor', '#5A4536', rough=0.5, bump=0.1, bump_scale=10),
+              iron=lib.mat('Iron', '#18191A', rough=0.45, metal=0.85),
+              soffit=lib.mat('Soffit', '#3E2E25', rough=0.6))
+    return _M
 
 
 # ----------------------------------------------------------------------------- one mesh from many boxes
@@ -232,8 +257,54 @@ def place(coll_src, loc, rz=0.0, s=1.0, coll=None, name='Plant'):
     return e
 
 
+# ----------------------------------------------------------------------------- clipped garden shrubs (v2)
+_SHRUB = {}
+
+
+def _shrub_mesh(kind):
+    """'box': a clipped boxwood ball; 'thuja': a dense column with a soft point. Lumpy, so it reads as foliage."""
+    if kind in _SHRUB:
+        return _SHRUB[kind]
+    from mathutils import noise
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0)
+    for v in bm.verts:
+        c = v.co.copy()
+        if kind == 'thuja':
+            z = (c.z + 1) / 2                               # 0 at the foot, 1 at the tip
+            r = 0.95 * (1 - z) ** 0.55 * (0.55 + 0.45 * min(1.0, z * 4))
+            c = V((c.x / max(1e-3, math.hypot(c.x, c.y)) * r if math.hypot(c.x, c.y) > 1e-3 else 0.0,
+                   c.y / max(1e-3, math.hypot(c.x, c.y)) * r if math.hypot(c.x, c.y) > 1e-3 else 0.0, z * 2.0))
+            d = noise.noise(c * 3.2) * 0.09 + noise.noise(c * 11.0) * 0.03
+        else:
+            c.z = max(c.z * 0.92, -0.55)
+            d = noise.noise(c * 2.6) * 0.07 + noise.noise(c * 9.0) * 0.035
+        n = V((c.x, c.y, 0.0 if kind == 'thuja' else c.z))
+        if n.length > 1e-4:
+            c += n.normalized() * d
+        v.co = c
+    m = lib.mat('Boxwood' if kind == 'box' else 'Thuja', '#3D5C26' if kind == 'box' else '#2F4A23', rough=0.72,
+                var=0.45, var_scale=9.0, bump=0.9, bump_scale=140.0, sss=0.04)
+    ob = lib.mesh_from_bm(bm, 'Shrub_' + kind, m, smooth=True, coll=None)
+    _SHRUB[kind] = ob.data
+    if ob.users_collection:
+        for c in ob.users_collection:
+            c.objects.unlink(ob)
+    return ob.data
+
+
+def shrub(kind, loc, size, coll, rz=0.0, name=None):
+    ob = bpy.data.objects.new(name or ('Box' if kind == 'box' else 'Thuja'), _shrub_mesh(kind))
+    ob.location = loc
+    ob.rotation_euler = (0, 0, rz)
+    ob.scale = (size, size, size) if kind == 'box' else (size[0], size[0], size[1])
+    coll.objects.link(ob)
+    return ob
+
+
 # ----------------------------------------------------------------------------- world: HDRI sky + matching sun
-def sky(name, rot_deg=0.0, strength=1.0, sun_E=4.0):
+def sky(name, rot_deg=0.0, strength=1.0, sun_E=4.0, sun_az=None, sun_angle=0.6, sun_col=None):
+    """sun_az (degrees from +x, counter-clockwise): turn the HDRI so that its sun stands there (overrides rot_deg)."""
     path = ph.hdri(name, '2k')
     w = bpy.data.worlds.new('PHWorld')
     bpy.context.scene.world = w
@@ -250,7 +321,11 @@ def sky(name, rot_deg=0.0, strength=1.0, sun_E=4.0):
     mp.inputs['Rotation'].default_value = (0, 0, math.radians(rot_deg))
     nt.links.new(tc.outputs['Generated'], mp.inputs['Vector'])
     nt.links.new(mp.outputs['Vector'], env.inputs['Vector'])
-    nt.links.new(env.outputs['Color'], bg.inputs['Color'])
+    cl = nt.nodes.new('ShaderNodeVectorMath')
+    cl.operation = 'MINIMUM'
+    cl.inputs[1].default_value = (25.0, 25.0, 25.0)
+    nt.links.new(env.outputs['Color'], cl.inputs[0])
+    nt.links.new(cl.outputs[0], bg.inputs['Color'])
     bg.inputs['Strength'].default_value = strength
     nt.links.new(bg.outputs[0], out.inputs['Surface'])
     # the sun: brightest pixel of the HDRI, turned like the sky, as a real sun lamp (crisp shadows)
@@ -264,11 +339,18 @@ def sky(name, rot_deg=0.0, strength=1.0, sun_E=4.0):
     phi = (u - 0.5) * 2 * math.pi
     theta = (v - 0.5) * math.pi
     d = V((-math.cos(phi) * math.cos(theta), math.sin(phi) * math.cos(theta), math.sin(theta)))
+    if sun_az is not None:
+        rot_deg = sun_az - math.degrees(math.atan2(d.y, d.x))
+        mp.inputs['Rotation'].default_value = (0, 0, math.radians(rot_deg))
     d = Matrix.Rotation(math.radians(rot_deg), 3, 'Z') @ d
     col = px.reshape(H, W, 4)[j, i, :3]
     col = col / max(col.max(), 1e-6)
-    sun = pc.sun(tuple(d), energy=sun_E, color=tuple(col) + (1.0,), angle=0.6)
-    sun.data.color = tuple(float(c) for c in col)
+    sun = pc.sun(tuple(d), energy=sun_E, color=tuple(col) + (1.0,), angle=sun_angle)
+    sun.data.color = tuple(float(c) for c in (lib.C(sun_col)[:3] if sun_col else col))
+    try:                                         # EEVEE would pull a second sun out of the HDRI: our lamp is the sun
+        w.sun_threshold = 1000.0
+    except Exception:
+        pass
     print(f'POSELOK sun dir {tuple(round(x, 2) for x in d)} el={math.degrees(math.asin(max(-1, min(1, d.z)))):.1f}', flush=True)
     return d
 
@@ -435,7 +517,7 @@ def letters(coll, text, x0, yw, zb, size, font, metal, halo, t0, step, rng, trac
         ob = lib.text_obj(ch, size=size, loc=(x, yw - 0.06, zb), rot=(math.pi / 2, 0, 0), mat_=body, font=font,
                           extrude=0.018, align='LEFT', name=f'{name}{i}', coll=coll)
         ob.data.align_y = 'BOTTOM'
-        ob.data.bevel_depth = 0.003
+        ob.data.bevel_depth = 0.0 if ch in 'ДЦЩ' else 0.003     # the bevel spikes out of Д's sharp feet
         bpy.context.view_layer.update()
         w = ob.dimensions.x
         minx = min((ob.matrix_world @ V(c)).x for c in ob.bound_box)
@@ -444,7 +526,7 @@ def letters(coll, text, x0, yw, zb, size, font, metal, halo, t0, step, rng, trac
         h = lib.text_obj(ch, size=size, loc=(ob.location.x, yw - 0.004, zb), rot=(math.pi / 2, 0, 0), font=font, extrude=0.0,
                          align='LEFT', name=f'{name}Halo{i}', coll=coll)
         h.data.align_y = 'BOTTOM'
-        h.data.offset = size * 0.018
+        h.data.offset = 0.0 if ch in 'ДЦЩ' else size * 0.018       # the grown outline spikes at Д's feet
         m, em = lib.emission_mat(f'{name}Halo{i}', halo, 0.0)
         h.data.materials.append(m)
         s = em.inputs['Strength']
@@ -463,8 +545,8 @@ def letters(coll, text, x0, yw, zb, size, font, metal, halo, t0, step, rng, trac
 
 # ----------------------------------------------------------------------------- the entrance
 def entrance(coll, b, rng, shapes, dur):
-    brick = pbr('Brick', 'brown_brick_02', scale=0.85, bump=0.9, val=0.6, tint='#B07D63')
-    stone = pbr('WhiteStone', 'white_plaster_rough_01', scale=1.5, bump=0.4, val=1.15)
+    M = mats()
+    brick, stone = M['brick'], M['stone']
     panel = lib.mat('Panel', b.get('panel', '#1B2228'), rough=0.42, metal=0.0, coat=0.25, var=0.06, var_scale=40)
     A = Acc()
     # the stele: a long brick wall to the left of the road, stone plinth and cap, the dark panel in the middle
@@ -495,21 +577,21 @@ def entrance(coll, b, rng, shapes, dur):
         key(lt.data, 'energy', 1, 0.0, 'CONSTANT')
         key(lt.data, 'energy', F(3.0), 0.0, 'CONSTANT')
         key(lt.data, 'energy', F(3.15), 160.0, 'BEZIER')
-    lib.key_value(lan_e.inputs['Strength'], 1, 0.3, 'CONSTANT')
-    lib.key_value(lan_e.inputs['Strength'], F(3.0), 0.3, 'CONSTANT')
-    lib.key_value(lan_e.inputs['Strength'], F(3.06), 6.0, 'CONSTANT')
-    lib.key_value(lan_e.inputs['Strength'], F(3.1), 1.0, 'CONSTANT')
-    lib.key_value(lan_e.inputs['Strength'], F(3.18), 5.0, 'CONSTANT')
+    lib.key_value(lan_e.inputs['Strength'], 1, 0.15, 'CONSTANT')          # v2 daylight: a warm glow, not a white box
+    lib.key_value(lan_e.inputs['Strength'], F(3.0), 0.15, 'CONSTANT')
+    lib.key_value(lan_e.inputs['Strength'], F(3.06), 1.6, 'CONSTANT')
+    lib.key_value(lan_e.inputs['Strength'], F(3.1), 0.5, 'CONSTANT')
+    lib.key_value(lan_e.inputs['Strength'], F(3.18), 1.3, 'CONSTANT')
     # short brick wall to the right too, with the guard house
     A.box(brick, (8.2, 0.35, 0.0), (7.0, 0.5, 1.4), bottom=True)
     A.box(stone, (8.2, 0.35, 1.4), (7.1, 0.62, 0.12), bottom=True)
     gh = (7.6, 3.6)                                          # guard house centre
     A.box(brick, (gh[0], gh[1], 0.0), (3.2, 3.6, 2.9), bottom=True)
     A.box(stone, (gh[0], gh[1], 2.9), (3.3, 3.7, 0.2), bottom=True)
-    roof_m = pbr('RoofTiles', 'grey_roof_tiles', scale=2.0, bump=0.9, val=0.6)
+    roof_m = M['roof']
     hip_roof(A, roof_m, -1.6, -1.8, 1.6, 1.8, 3.1, pitch=0.55, over=0.5, cx=gh[0], cy=gh[1])
     glass = lib.mat('Glass', '#1A2329', rough=0.03, metal=0.0, spec=0.9)
-    lit = lib.emission_mat('GuardLit', '#FFD8A8', 1.6)[0]
+    lit = lib.emission_mat('GuardLit', '#FFE2C0', 0.5)[0]
     A.box(frame_m, (gh[0] - 1.61, gh[1], 1.5), (0.06, 2.2, 1.3))
     A.box(lit, (gh[0] - 1.58, gh[1], 1.5), (0.02, 2.0, 1.15))
     A.box(frame_m, (gh[0], gh[1] - 1.81, 1.5), (2.0, 0.06, 1.3))
@@ -565,12 +647,24 @@ def entrance(coll, b, rng, shapes, dur):
     ln.data.transform(Matrix.Translation(V((wname / 2, 0, 0))))
     ln.location.x = x_txt
     key(ln, 'scale', 1, (0, 1, 1), 'CONSTANT')
+    ln.hide_render = True                        # a zero-width box still renders as a dot until it is drawn
+    ln.keyframe_insert('hide_render', frame=1)
+    ln.hide_render = False
+    ln.keyframe_insert('hide_render', frame=F(tl[-1]))
     key(ln, 'scale', F(tl[-1]), (0, 1, 1), 'SINE')
     key(ln, 'scale', F(tl[-1] + 0.5), (1, 1, 1), 'CONSTANT')
     # young firs frame the stele and the gate piers (in their photos: conifers along every fence)
     fir = plant_coll('fir_sapling_medium', 0)
     for x, y, sc in ((xs0 - 0.9, yw - 0.2, 0.26), (xs1 + 0.9, yw - 0.1, 0.22), (gx + 1.3, -0.9, 0.2), (12.4, -0.6, 0.27)):
         place(fir, (x, y, 0.0), rng.uniform(0, 6.28), sc, coll, 'StelaFir')
+    # v2: a mulched bed with clipped boxwood balls along the foot of the stele (as at their fences)
+    mulch = lib.mat('Mulch', '#3B2B20', rough=0.95, var=0.35, var_scale=25, bump=0.8, bump_scale=60)
+    lib.plane((xs1 - xs0, 1.15), ((xs0 + xs1) / 2, yw - 0.58, 0.035), mulch, name='Bed', coll=coll)
+    nb = 8
+    for k in range(nb):
+        x = xs0 + 0.75 + k * (xs1 - xs0 - 1.5) / (nb - 1)
+        r_ = rng.uniform(0.27, 0.31)
+        shrub('box', (x + rng.uniform(-0.08, 0.08), yw - 0.55, r_ * 0.5), r_, coll, rng.uniform(0, 6.28))
     # uplights in the ground wash the brick wall
     for x in (xs0 + 1.2, xs0 + 3.6, xs1 - 3.6, xs1 - 1.2):
         u_ = lib.light('SPOT', (x, yw - 0.45, 0.05), rot=(math.radians(12), 0, 0), energy=0.0, color='#FFD09A',
@@ -597,8 +691,11 @@ def house(A, M, x, y, face, rng, lit_m):
     A.box(M['stone'], (cx, cy, 0.0), (D + 0.08, W + 0.08, 0.55), bottom=True)
     A.box(M['stone'], (cx, cy, g1 - 0.05), (D + 0.16, W + 0.16, 0.28), bottom=True)       # white belt course
     A.box(M['stone'], (cx, cy, g1 + g2 - 0.3), (D + 0.12, W + 0.12, 0.3), bottom=True)    # frieze under the eaves
-    for sy in (ya + 0.25, yb - 0.25):                                                     # white corner quoins upstairs
-        A.box(M['stone'], (cx + fx * (D / 2 - 0.25), sy, g1), (0.56, 0.56, g2 - 0.2), bottom=True)
+    # v2 (their photos): the upper floor is white render between brick corner piers, the ground floor brick
+    pier = 0.75
+    A.box(M['stone'], (cx, cy, g1 + 0.23), (D + 0.05, W - 2 * pier, g2 - 0.53), bottom=True)
+    A.box(M['stone'], (cx, cy, g1 + 0.23), (D - 2 * pier, W + 0.05, g2 - 0.53), bottom=True)
+    A.box(M['soffit'], (cx, cy, g1 + g2 - 0.02), (D + 1.3, W + 1.3, 0.04), bottom=True)          # dark soffit under the eaves
     hip_roof(A, M['roof'], xa, ya, xb, yb, g1 + g2, pitch=0.55, over=0.75)
     # windows on the front: 4 bays, two floors; white plaster surrounds upstairs
     xf = cx + fx * (D / 2 + 0.01)
@@ -614,10 +711,10 @@ def house(A, M, x, y, face, rng, lit_m):
                     A.box(M['stone'], (xf + fx * 1.55, wy + dy, 0.5), (0.26, 0.26, 2.6), bottom=True)
                 hip_roof(A, M['roof'], -0.95, -1.35, 0.95, 1.35, 3.1, pitch=0.45, over=0.15, cx=xf + fx * 0.9, cy=wy)
                 continue
-            if fl == 1:
-                A.box(M['stone'], (xf, wy, z0 - 0.18), (0.14, ww + 0.5, hh + 0.36), bottom=True)
+            if fl == 0:
+                A.box(M['stone'], (xf, wy, z0 - 0.12), (0.1, ww + 0.3, 0.12), bottom=True)          # white sill
             A.box(M['frame'], (xf + fx * 0.02, wy, z0), (0.12, ww, hh), bottom=True)
-            gm = lit_m if rng.random() < 0.35 else M['glass']
+            gm = M['glass']                      # v2: daylight, no lit windows
             A.box(gm, (xf + fx * 0.07, wy, z0 + 0.06), (0.03, ww - 0.12, hh - 0.12), bottom=True)
             A.box(M['frame'], (xf + fx * 0.09, wy, z0), (0.04, 0.05, hh), bottom=True)
             A.box(M['stone'], (xf + fx * 0.1, wy, z0 - 0.08), (0.2, ww + 0.2, 0.08), bottom=True)
@@ -667,18 +764,11 @@ def fence(A, M, x, y0, y1, gaps=()):
 
 def street(coll, rng, dur, cam_xy):
     """The settlement street behind the gate: road, kerbs, lawns, fences, houses, lamps, firs and a forest."""
-    M = dict(brick=pbr('Brick', 'brown_brick_02', scale=0.85, bump=0.9, val=0.6, tint='#B07D63'),
-             stone=pbr('WhiteStone', 'white_plaster_rough_01', scale=1.5, bump=0.4, val=1.15),
-             roof=pbr('RoofTiles', 'grey_roof_tiles', scale=2.0, bump=0.9, val=0.6),
-             frame=lib.mat('WinFrame', '#2A2624', rough=0.4, metal=0.3),
-             glass=lib.mat('Glass', '#1A2329', rough=0.03, metal=0.0, spec=0.9),
-             door=lib.mat('Door', '#3B2A20', rough=0.45),
-             garage=lib.mat('GarageDoor', '#4A3B30', rough=0.5, bump=0.1, bump_scale=10),
-             iron=lib.mat('Iron', '#141516', rough=0.45, metal=0.85))
-    lit = lib.emission_mat('HouseLit', '#FFB26B', 0.55)[0]
+    M = mats()
+    lit = M['glass']
     asphalt = pbr('Asphalt', 'asphalt_02', scale=4.0, bump=0.6, val=0.8)
     paving = pbr('Paving', 'rectangular_paving', scale=2.0, bump=0.7, val=0.85)
-    grass = lib.mat('Lawn', '#4C6A26', rough=0.85, var=0.35, var_scale=0.15, bump=0.3, bump_scale=40)
+    grass = ground_mat('Lawn', ('#3F5E22', '#5C7E2E', '#6E8E38'), stripes=True)
     curb = lib.mat('Curb', '#9C9A95', rough=0.8, var=0.1, bump=0.1, bump_scale=20)
     A = Acc()
     L0, L1 = -60.0, 170.0
@@ -711,14 +801,7 @@ def street(coll, rng, dur, cam_xy):
             lib.box((1.2, 0.08, 0.08), (x + 0.6, y, 7.95), pole, bevel=0.01, name='LampArm', coll=coll)
             lib.box((0.55, 0.22, 0.08), (x + 1.15, y, 7.9), pole, bevel=0.02, name='LampHead', coll=coll)
             lib.box((0.45, 0.16, 0.01), (x + 1.15, y, 7.855), head[0], bevel=0, name='LampLens', coll=coll)
-            lt = lib.light('SPOT', (x + 1.15, y, 7.8), rot=(0, 0, 0), energy=0.0, color='#FFD9A8', spot=110, blend=0.8,
-                           size=0.3, name='StreetLamp', coll=coll)
-            key(lt.data, 'energy', 1, 0.0, 'CONSTANT')
-            key(lt.data, 'energy', F(3.2 + y * 0.006), 0.0, 'CONSTANT')
-            key(lt.data, 'energy', F(3.35 + y * 0.006), 900.0, 'BEZIER')
-    lib.key_value(head[1].inputs['Strength'], 1, 0.2, 'CONSTANT')
-    lib.key_value(head[1].inputs['Strength'], F(3.2), 0.2, 'CONSTANT')
-    lib.key_value(head[1].inputs['Strength'], F(3.4), 8.0, 'CONSTANT')
+            # v2: daylight, the lamps stay off
     # plants: firs along the fences (inside the lots), small trees on the verges, a forest wall at the far end
     fir = plant_coll('fir_sapling_medium', 1)
     tree = plant_coll('tree_small_02', 1)
@@ -732,17 +815,109 @@ def street(coll, rng, dur, cam_xy):
         while y < L1 - 20:
             place(tree, (sx * rng.uniform(6.8, 8.6), y, 0.0), rng.uniform(0, 6.28), rng.uniform(0.9, 1.25), coll, 'Tree')
             y += rng.uniform(16, 24)
-    for k in range(22):                         # the forest behind the settlement
-        a = rng.uniform(-0.9, 0.9)
-        place(big, (rng.uniform(-70, 70), L1 + rng.uniform(5, 45), 0.0), rng.uniform(0, 6.28), rng.uniform(0.9, 1.4), coll,
-              'Forest')
-    for k in range(14):                          # and around the entrance, outside
-        side = rng.choice((-1, 1))
-        place(big, (side * rng.uniform(24, 60), rng.uniform(-50, -6), 0.0), rng.uniform(0, 6.28), rng.uniform(0.8, 1.3),
+    # v2: clipped boxwood balls and thuja columns inside the lots along the fences (their photos)
+    for sx in (-1, 1):
+        y = 8.0
+        while y < L1 - 14:
+            if rng.random() < 0.55:
+                r_ = rng.uniform(0.3, 0.45)
+                shrub('box', (sx * rng.uniform(10.0, 10.3), y, r_ * 0.5), r_, coll, rng.uniform(0, 6.28))
+            else:
+                h = rng.uniform(1.9, 2.8)
+                shrub('thuja', (sx * rng.uniform(10.2, 10.6), y, 0.0), (rng.uniform(0.38, 0.48), h / 2), coll,
+                      rng.uniform(0, 6.28))
+            y += rng.uniform(1.6, 2.6)
+    # v2: no landscape photo behind (mike: «не png картинка»): a real field to the horizon and forests all around
+    field = ground_mat('Field', ('#4E6A2C', '#6C8338', '#7F8E44'), stripes=False, scale=0.02)
+    lib.plane((4000.0, 4000.0), (0.0, 0.0, -0.16), field, name='Field', coll=coll)
+    tree_far = tree                              # tree_small_02 has LOD0/LOD1 only
+    for k in range(90):                          # the forest behind the settlement, in depth
+        place(big, (rng.uniform(-110, 110), L1 + rng.uniform(6, 120), 0.0), rng.uniform(0, 6.28), rng.uniform(0.9, 1.6),
               coll, 'Forest')
-    # mown lawn in strands where the camera is close (the rest is the lawn shader)
-    rects = [(-20.0, -12.0, -3.75, -1.75), (-4.8, -1.75, -3.75, 4.0), (3.75, -16.0, 12.0, -0.2)]
+    for k in range(40):
+        place(tree_far, (rng.uniform(-100, 100), L1 + rng.uniform(0, 30), 0.0), rng.uniform(0, 6.28),
+              rng.uniform(1.4, 2.2), coll, 'ForestEdge')
+    for sx in (-1, 1):                           # belts left and right of the settlement
+        for k in range(55):
+            place(big, (sx * rng.uniform(78, 170), rng.uniform(-80, L1 + 60), 0.0), rng.uniform(0, 6.28),
+                  rng.uniform(0.9, 1.5), coll, 'Forest')
+    for k in range(24):                          # and around the entrance, outside
+        side = rng.choice((-1, 1))
+        place(big, (side * rng.uniform(24, 70), rng.uniform(-70, -6), 0.0), rng.uniform(0, 6.28), rng.uniform(0.8, 1.3),
+              coll, 'Forest')
+    # mown lawn in strands where the camera is close, and on the verges inside the gate (the rest is the lawn shader)
+    rects = [(-20.0, -12.0, -3.75, -2.35), (-4.8, -1.75, -3.75, 4.0), (3.75, -16.0, 12.0, -0.2),
+             (6.15, 5.6, 9.2, 21.5), (-9.2, 4.0, -3.75, 16.0)]   # around the sidewalk, guard house and drives
     lawn(coll, rects, rng)
+
+
+def ground_mat(name, cols, stripes=True, scale=0.12):
+    """v2: lawn/field without hair: three greens mixed by large and small noise, mowing stripes along the road, a fine
+    blade bump; reads as grass from a distance instead of a flat green plane."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    p = nt.nodes['Principled BSDF']
+    tc = nt.nodes.new('ShaderNodeTexCoord')
+    n1 = nt.nodes.new('ShaderNodeTexNoise')
+    n1.inputs['Scale'].default_value = scale
+    n1.inputs['Detail'].default_value = 6.0
+    n2 = nt.nodes.new('ShaderNodeTexNoise')
+    n2.inputs['Scale'].default_value = scale * 25
+    n2.inputs['Detail'].default_value = 4.0
+    for n in (n1, n2):
+        nt.links.new(tc.outputs['Object'], n.inputs['Vector'])
+    ramp = nt.nodes.new('ShaderNodeValToRGB')
+    el = ramp.color_ramp.elements
+    el[0].position, el[0].color = 0.3, lib.C(cols[0])
+    el[1].position, el[1].color = 0.7, lib.C(cols[2])
+    e = el.new(0.5)
+    e.color = lib.C(cols[1])
+    mx = nt.nodes.new('ShaderNodeMath')
+    mx.operation = 'MULTIPLY_ADD'
+    mx.inputs[1].default_value = 0.35
+    nt.links.new(n2.outputs['Fac'], mx.inputs[0])
+    nt.links.new(n1.outputs['Fac'], mx.inputs[2])
+    ad = nt.nodes.new('ShaderNodeMath')
+    ad.operation = 'SUBTRACT'
+    ad.inputs[1].default_value = 0.17
+    nt.links.new(mx.outputs[0], ad.inputs[0])
+    nt.links.new(ad.outputs[0], ramp.inputs[0])
+    col = ramp.outputs['Color']
+    if stripes:                                  # mown stripes 1.6 m wide along y
+        sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+        nt.links.new(tc.outputs['Object'], sep.inputs[0])
+        sw = nt.nodes.new('ShaderNodeMath')
+        sw.operation = 'SINE'
+        mul = nt.nodes.new('ShaderNodeMath')
+        mul.operation = 'MULTIPLY'
+        mul.inputs[1].default_value = math.pi / 1.6
+        nt.links.new(sep.outputs['X'], mul.inputs[0])
+        nt.links.new(mul.outputs[0], sw.inputs[0])
+        hs = nt.nodes.new('ShaderNodeHueSaturation')
+        mv = nt.nodes.new('ShaderNodeMath')
+        mv.operation = 'MULTIPLY_ADD'
+        mv.inputs[1].default_value = 0.07
+        mv.inputs[2].default_value = 1.0
+        nt.links.new(sw.outputs[0], mv.inputs[0])
+        nt.links.new(mv.outputs[0], hs.inputs['Value'])
+        nt.links.new(col, hs.inputs['Color'])
+        col = hs.outputs['Color']
+    nt.links.new(col, p.inputs['Base Color'])
+    p.inputs['Roughness'].default_value = 0.88
+    try:
+        p.inputs['Specular IOR Level'].default_value = 0.25
+    except KeyError:
+        pass
+    n3 = nt.nodes.new('ShaderNodeTexNoise')
+    n3.inputs['Scale'].default_value = 90.0
+    n3.inputs['Detail'].default_value = 2.0
+    nt.links.new(tc.outputs['Object'], n3.inputs['Vector'])
+    bp = nt.nodes.new('ShaderNodeBump')
+    bp.inputs['Strength'].default_value = 0.45
+    nt.links.new(n3.outputs['Fac'], bp.inputs['Height'])
+    nt.links.new(bp.outputs['Normal'], p.inputs['Normal'])
+    return m
 
 
 def lawn_mat():
@@ -817,13 +992,95 @@ def lawn(coll, rects, rng, per_m2=300, children=7, length=0.075):
     print(f'POSELOK lawn {sum((r[2] - r[0]) * (r[3] - r[1]) for r in rects):.0f} m2', flush=True)
 
 
+# ----------------------------------------------------------------------------- v2: birds and the soft air
+def birds(coll, rng, dur, ent):
+    """Pigeons sit on the stele cap; the gate motor startles them (2.6 s) and they fly up over the gate into the
+    settlement, ahead of the camera. A loose flock of starlings crosses the street later. Returns take-off times."""
+    pxc, yw, pzc = ent['stele']
+    t_gate = ent['gate'][0]
+    cap_z = 2.86 + 0.07
+    out = []
+    for i, (x, dt) in enumerate(((-13.5, 0.02), (-12.6, 0.12), (-9.2, 0.07), (-7.1, 0.2))):
+        r = random.Random(i * 31 + 7)
+        P0 = V((x + r.uniform(-0.15, 0.15), yw + 0.3 + r.uniform(-0.1, 0.1), cap_z))
+        t0 = t_gate + dt
+        pts = [(0.0, P0), (t0, P0),
+               (t0 + 0.28, P0 + V((r.uniform(-0.3, 0.3), -0.55, 0.75))),
+               (t0 + 0.85, V((P0.x + 2.2 + r.uniform(-0.8, 0.8), yw - 0.2 + r.uniform(-0.6, 0.6), 4.6 + r.uniform(-0.4, 0.4)))),
+               (t0 + 1.6, V((-3.0 + r.uniform(-2, 2), 11.0 + r.uniform(-2, 2), 7.2 + r.uniform(-0.8, 0.8)))),
+               (t0 + 2.6, V((r.uniform(-5, 5), 38.0 + r.uniform(-5, 5), 11.0 + r.uniform(-1.5, 1.5))))]
+        rig = birds3d.bird(coll, f'Pigeon{i}', 'pigeon')
+        birds3d.fly(rig, pts, dur, take_off=t0, perch_yaw=math.pi + r.uniform(-0.7, 0.7), seed=i)
+        out.append(t0)
+    for i in range(11):                           # starlings across the street, far ahead
+        r = random.Random(100 + i)
+        o = V((r.uniform(-3, 3), r.uniform(-4, 4), r.uniform(-1.2, 1.2)))
+        t0 = 2.4 + r.uniform(-0.15, 0.15)
+        pts = [(0.0, V((66.0, 26.0, 12.0)) + o * 0.8), (t0, V((30.0, 34.0, 13.0)) + o),
+               (t0 + 1.2, V((10.0, 40.0, 15.5)) + o * 1.2), (t0 + 2.4, V((-12.0, 44.0, 14.0)) + o * 1.4),
+               (t0 + 3.6, V((-34.0, 52.0, 16.0)) + o * 1.5)]
+        rig = birds3d.bird(coll, f'Starling{i}', 'starling')
+        birds3d.fly(rig, pts, dur, take_off=None, seed=100 + i)
+    return out
+
+
+def haze(amount, col, look=None):
+    """Soft aerial perspective: the mist pass mixes far things toward a pale sky colour (the sky itself untouched),
+    and a gentle bloom. mike 14.12: «мягкую атмосферу, чтобы было приятно глазам»."""
+    sc = bpy.context.scene
+    w = sc.world
+    w.mist_settings.start = 18.0
+    w.mist_settings.depth = 320.0
+    w.mist_settings.falloff = 'QUADRATIC'
+    sc.view_layers[0].use_pass_mist = True
+    nt = lib._compositor_tree(sc)
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    rl = nt.nodes.new('CompositorNodeRLayers')
+    out = lib._comp_out(nt)
+    lt = nt.nodes.new('ShaderNodeMath')            # the sky has mist 1.0: keep it out of the haze
+    lt.operation = 'LESS_THAN'
+    lt.inputs[1].default_value = 0.999
+    nt.links.new(rl.outputs['Mist'], lt.inputs[0])
+    fac = nt.nodes.new('ShaderNodeMath')
+    fac.operation = 'MULTIPLY'
+    nt.links.new(rl.outputs['Mist'], fac.inputs[0])
+    nt.links.new(lt.outputs[0], fac.inputs[1])
+    fac2 = nt.nodes.new('ShaderNodeMath')
+    fac2.operation = 'MULTIPLY'
+    fac2.inputs[1].default_value = amount
+    nt.links.new(fac.outputs[0], fac2.inputs[0])
+    rgb = nt.nodes.new('CompositorNodeRGB')
+    rgb.outputs[0].default_value = lib.C(col)
+    mx = nt.nodes.new('ShaderNodeMix')
+    mx.data_type = 'RGBA'
+    nt.links.new(fac2.outputs[0], mx.inputs['Factor'])
+    nt.links.new(rl.outputs['Image'], mx.inputs[6])
+    nt.links.new(rgb.outputs[0], mx.inputs[7])
+    g = nt.nodes.new('CompositorNodeGlare')
+    for k, v in (('Type', 'Bloom'), ('Quality', 'High'), ('Threshold', 1.2), ('Strength', 0.25), ('Size', 0.6)):
+        if k in g.inputs:
+            try:
+                g.inputs[k].default_value = v
+            except Exception:
+                pass
+    nt.links.new(mx.outputs[2], g.inputs['Image'])
+    nt.links.new(g.outputs['Image'], out.inputs['Image'])
+    if look:
+        try:
+            sc.view_settings.look = look
+        except Exception as e:
+            print('POSELOK look', look, e, flush=True)
+
+
 # ----------------------------------------------------------------------------- build
 def build(shot, fps):
     dur = shot['dur']
     b = shot.get('brand') or {}
     rng = random.Random(shot['id'])
     shapes = json.load(open(_asset(b.get('logo_shapes', 'monreal/logo_shapes.json')), encoding='utf-8'))
-    sky(shot.get('hdri', 'evening_road_01'), shot.get('hdri_rot', 0.0), shot.get('sky_E', 1.0), shot.get('sun_E', 3.5))
+    sky(shot.get('hdri', 'evening_road_01'), shot.get('hdri_rot', 0.0), shot.get('sky_E', 1.0), shot.get('sun_E', 3.5),
+        sun_az=shot.get('sun_az'), sun_angle=shot.get('sun_angle', 0.6), sun_col=shot.get('sun_col'))
     coll = lib.collection('Poselok')
     ent = entrance(coll, b, rng, shapes, dur)
     pxc, yw, pzc = ent['stele']
@@ -843,9 +1100,10 @@ def build(shot, fps):
     cam.data.dof.use_dof = False                 # mike 14.12: «без мыла»
     bpy.context.scene.render.motion_blur_shutter = 0.18   # and no smeared frames when the camera moves
     street(coll, rng, dur, (pxc, -8.0))
-    pc.birds(coll, rng, 6, (pxc + 14, 30, 22), (-3.2, -1.0, 0.25), dur + 0.5, spread=(6, 4, 2), size=0.3, col='#2A2626',
-             name='Bird')
+    tb = birds(coll, rng, dur, ent)
+    if shot.get('haze', 0):
+        haze(shot['haze'], shot.get('haze_col', '#D6DEE6'), shot.get('look'))
     events = [round(ent['t_fill'], 3)] + [round(t, 3) for t in ent['letters']]
     fx = dict(style='leaves', land=[round(t, 3) for t in ent['letters']], leaves=[0.15, ent['t_fill']],
-              gate=list(ent['gate']), lanterns=ent['lanterns'], pulse=None)
+              gate=list(ent['gate']), lanterns=ent['lanterns'], pulse=None, birds=[round(t, 3) for t in tb])
     return dict(fill=0.0, exposure=0.0, samples=32, events=events, fx=fx)

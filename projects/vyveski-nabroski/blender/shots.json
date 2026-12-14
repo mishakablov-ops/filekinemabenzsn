@@ -31,9 +31,8 @@
     1920,
     1080
    ],
-   "hdri": "evening_road_01",
-   "hdri_rot": 95.0,
-   "sun_E": 3.5,
+   "hdri": "kloofendal_48d_partly_cloudy_puresky",
+   "sun_E": 4.0,
    "brand": {
     "name": "МОНРЕАЛЬ",
     "tagline": "КОТТЕДЖНЫЙ ПОСЁЛОК",
@@ -43,7 +42,13 @@
     "panel": "#1B2228",
     "metal": "#D8C39A",
     "halo": "#FFE2B8"
-   }
+   },
+   "sun_az": -125.0,
+   "sun_angle": 2.0,
+   "sun_col": "#FFF1DE",
+   "haze": 0.35,
+   "haze_col": "#DCE4EA",
+   "look": "AgX - Base Contrast"
   }
  ]
 }

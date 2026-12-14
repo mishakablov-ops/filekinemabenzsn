@@ -52,6 +52,37 @@ def rustle(rng, dur, dens=0.02):
     return hp(lp_fast(x[:, None], 7000.0)[:, 0], 1500.0)
 
 
+def coo(rng):
+    """A pigeon's soft «ху-хуу-у»: a low voiced hum in three swells (v2, 14.12)."""
+    out = []
+    for d, f0 in ((0.12, 380.0), (0.28, 420.0), (0.18, 360.0)):
+        nn = int(d * SR)
+        tt = np.arange(nn) / SR
+        f = f0 * (1 + 0.04 * np.sin(2 * np.pi * 6 * tt))
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        x = np.sin(ph) + 0.45 * np.sin(2 * ph) + 0.2 * np.sin(3 * ph)
+        out.append(x * np.sin(np.pi * tt / d) ** 1.5)
+        out.append(np.zeros(int(0.04 * SR)))
+    x = np.concatenate(out)
+    return lp_fast(x[:, None], 1100.0)[:, 0]
+
+
+def take_off(rng, dur=1.0):
+    """A pigeon taking off: a clatter of wing beats, fast and loud first, then fading as it flies away."""
+    n = int(dur * SR)
+    x = np.zeros(n)
+    tt, k = 0.0, 0
+    while tt < dur - 0.05:
+        L = int(rng.uniform(0.03, 0.05) * SR)
+        g = rng.standard_normal(L) * np.exp(-np.arange(L) / (L / 4))
+        s0 = int(tt * SR)
+        amp = (1.3 if k < 3 else 1.0) * np.exp(-tt / 0.55)
+        x[s0:s0 + L] += g[:n - s0] * amp
+        tt += 1.0 / (10.5 - 4.0 * min(1.0, tt / 0.8)) * rng.uniform(0.9, 1.1)
+        k += 1
+    return hp(lp_fast(x[:, None], 3200.0)[:, 0], 250.0)
+
+
 def tick(rng, f=2400.0):
     L = int(0.03 * SR)
     t = np.arange(L) / SR
@@ -78,6 +109,15 @@ def main():
     mix += w * 0.08 * (0.8 + 0.2 * np.sin(2 * np.pi * t / 3.7))[:, None]
     for tb in sorted(rng.uniform(0.3, a.dur - 0.6, 5)):                  # birds far away
         _put(mix, tb, bird(rng), 0.025, rng.uniform(-0.7, 0.7))
+    # v2: pigeons on the stele coo softly, then the gate startles them and they clatter up and away
+    tb = fx.get('birds') or []
+    if tb:
+        _put(mix, 0.75, coo(rng), 0.05, -0.3)
+        _put(mix, 1.85, coo(rng), 0.04, 0.0)
+        for i, t0 in enumerate(tb):
+            _put(mix, t0, take_off(rng, 1.0 + 0.2 * i), 0.22, -0.35 + 0.15 * i)
+        for tb2 in (3.4, 3.9, 4.4):                                     # starlings chattering over the street
+            _put(mix, tb2, bird(rng), 0.035, rng.uniform(-0.4, 0.4))
     # the gust that brings the leaves (0 - t_fill), with the leaves rustling in it
     l0, l1 = fx.get('leaves', [0.15, 1.6])
     g0, g1 = 0.0, l1 + 0.3
