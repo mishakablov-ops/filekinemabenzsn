@@ -191,27 +191,37 @@ def hip_roof(acc, m, x0, y0, x1, y1, z, pitch=0.5, over=0.6, rz=0.0, cx=0.0, cy=
 _PLANTS = {}
 
 
-def plant_coll(name, res='1k'):
-    """Appends the Poly Haven model's geometry-nodes object into a hidden collection and returns the collection,
-    for cheap instancing."""
-    if name in _PLANTS:
-        return _PLANTS[name]
+def plant_coll(name, lod=1, res='1k'):
+    """Appends the Poly Haven model's ready meshes of one level of detail (variants a/b/c, or the single tree) into
+    hidden collections and returns them, for cheap instancing. 14.12: the geometry-nodes versions (millions of
+    alpha needles each) made EEVEE crawl at ~60 s a frame on the PC; LOD1/LOD2 meshes look the same at our distances."""
+    k = (name, lod)
+    if k in _PLANTS:
+        return _PLANTS[k]
     path = ph.model(name, res)
-    want = name + '_geometry_nodes'
     with bpy.data.libraries.load(path) as (src, dst):
-        dst.objects = [n for n in src.objects if n == want] or [n for n in src.objects if n.endswith('_LOD0')]
-    coll = bpy.data.collections.new('PH_' + name)
-    bpy.context.scene.collection.children.link(coll)
+        names = [n for n in src.objects if n.startswith(name + '_') and n.endswith(f'_LOD{lod}')
+                 and not any(w in n for w in ('twig', 'needle', 'leaves', 'branch', 'dead'))]
+        dst.objects = names
+    out = []
     for ob in dst.objects:
-        if ob is not None:
-            coll.objects.link(ob)
-            ob.location = (0, 0, 0)
-    bpy.context.view_layer.layer_collection.children[coll.name].exclude = True
-    _PLANTS[name] = coll
-    return coll
+        if ob is None:
+            continue
+        coll = bpy.data.collections.new('PH_' + ob.name)
+        bpy.context.scene.collection.children.link(coll)
+        coll.objects.link(ob)
+        ob.location = (0, 0, 0)
+        ob.rotation_euler = (0, 0, 0)
+        bpy.context.view_layer.layer_collection.children[coll.name].exclude = True
+        out.append(coll)
+    print(f'POSELOK plant {name} LOD{lod}: {[c.name for c in out]}', flush=True)
+    _PLANTS[k] = out
+    return out
 
 
 def place(coll_src, loc, rz=0.0, s=1.0, coll=None, name='Plant'):
+    if isinstance(coll_src, list):
+        coll_src = random.Random(hash(tuple(round(c, 2) for c in loc))).choice(coll_src)
     e = bpy.data.objects.new(name, None)
     e.instance_type = 'COLLECTION'
     e.instance_collection = coll_src
@@ -558,7 +568,7 @@ def entrance(coll, b, rng, shapes, dur):
     key(ln, 'scale', F(tl[-1]), (0, 1, 1), 'SINE')
     key(ln, 'scale', F(tl[-1] + 0.5), (1, 1, 1), 'CONSTANT')
     # young firs frame the stele and the gate piers (in their photos: conifers along every fence)
-    fir = plant_coll('fir_sapling_medium')
+    fir = plant_coll('fir_sapling_medium', 0)
     for x, y, sc in ((xs0 - 0.9, yw - 0.2, 0.26), (xs1 + 0.9, yw - 0.1, 0.22), (gx + 1.3, -0.9, 0.2), (12.4, -0.6, 0.27)):
         place(fir, (x, y, 0.0), rng.uniform(0, 6.28), sc, coll, 'StelaFir')
     # uplights in the ground wash the brick wall
@@ -710,9 +720,9 @@ def street(coll, rng, dur, cam_xy):
     lib.key_value(head[1].inputs['Strength'], F(3.2), 0.2, 'CONSTANT')
     lib.key_value(head[1].inputs['Strength'], F(3.4), 8.0, 'CONSTANT')
     # plants: firs along the fences (inside the lots), small trees on the verges, a forest wall at the far end
-    fir = plant_coll('fir_sapling_medium')
-    tree = plant_coll('tree_small_02')
-    big = plant_coll('fir_tree_01')
+    fir = plant_coll('fir_sapling_medium', 1)
+    tree = plant_coll('tree_small_02', 1)
+    big = plant_coll('fir_tree_01', 2)
     for sx in (-1, 1):
         y = 8.0
         while y < L1 - 12:
@@ -722,18 +732,16 @@ def street(coll, rng, dur, cam_xy):
         while y < L1 - 20:
             place(tree, (sx * rng.uniform(6.8, 8.6), y, 0.0), rng.uniform(0, 6.28), rng.uniform(0.9, 1.25), coll, 'Tree')
             y += rng.uniform(16, 24)
-    for k in range(40):                         # the forest behind the settlement
+    for k in range(22):                         # the forest behind the settlement
         a = rng.uniform(-0.9, 0.9)
         place(big, (rng.uniform(-70, 70), L1 + rng.uniform(5, 45), 0.0), rng.uniform(0, 6.28), rng.uniform(0.9, 1.4), coll,
               'Forest')
-    for k in range(26):                          # and around the entrance, outside
+    for k in range(14):                          # and around the entrance, outside
         side = rng.choice((-1, 1))
         place(big, (side * rng.uniform(24, 60), rng.uniform(-50, -6), 0.0), rng.uniform(0, 6.28), rng.uniform(0.8, 1.3),
               coll, 'Forest')
     # mown lawn in strands where the camera is close (the rest is the lawn shader)
-    rects = [(-22.0, -14.0, -3.75, -1.75), (-22.0, -1.75, -15.6, 3.0), (-9.4, -1.75, -3.75, 5.6),
-             (3.75, -14.0, 22.0, -0.2), (9.9, 0.6, 22.0, 6.0), (3.75, 0.6, 4.3, 6.0), (6.2, 0.6, 9.3, 40.0),
-             (-9.3, 5.6, -3.75, 40.0), (3.75, 6.0, 4.3, 40.0)]
+    rects = [(-20.0, -12.0, -3.75, -1.75), (-4.8, -1.75, -3.75, 4.0), (3.75, -16.0, 12.0, -0.2)]
     lawn(coll, rects, rng)
 
 
@@ -766,7 +774,7 @@ def lawn_mat():
     return m
 
 
-def lawn(coll, rects, rng, per_m2=380, children=12, length=0.075):
+def lawn(coll, rects, rng, per_m2=300, children=7, length=0.075):
     """Hair grass on planes over the lawn rectangles (x0, y0, x1, y1): ~4500 blades per m², 2–3 mm thick, random
     lean: reads as a real mown lawn up close, without heavy geometry."""
     m = lawn_mat()
@@ -803,7 +811,7 @@ def lawn(coll, rects, rng, per_m2=380, children=12, length=0.075):
         st.rotation_factor_random = 0.25
         st.root_radius = 1.0
         st.tip_radius = 0.0
-        st.radius_scale = 0.0028
+        st.radius_scale = 0.0034
         st.display_step = 2
         st.render_step = 3
     print(f'POSELOK lawn {sum((r[2] - r[0]) * (r[3] - r[1]) for r in rects):.0f} m2', flush=True)
@@ -840,4 +848,4 @@ def build(shot, fps):
     events = [round(ent['t_fill'], 3)] + [round(t, 3) for t in ent['letters']]
     fx = dict(style='leaves', land=[round(t, 3) for t in ent['letters']], leaves=[0.15, ent['t_fill']],
               gate=list(ent['gate']), lanterns=ent['lanterns'], pulse=None)
-    return dict(fill=0.0, exposure=0.0, samples=64, events=events, fx=fx)
+    return dict(fill=0.0, exposure=0.0, samples=32, events=events, fx=fx)
