@@ -720,7 +720,7 @@ def sky_and_light(lights):
         if p.x < -36.0:
             continue
         lt = lib.light('POINT', tuple(p), energy=e, color='#FFB467', size=0.12, name='Lantern',
-                       shadow=(V((p.x, p.y)) - V((0.0, -4.0))).length < 16.0)
+                       shadow=False)
 
 
 def build_town(coll, rng, font, cam_zone):

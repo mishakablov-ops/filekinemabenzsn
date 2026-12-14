@@ -113,9 +113,9 @@ def service(B, M, coll, font, rng, lights):
         B.box((0.25, 0.25, 4.3), (s * 2.42, -0.1, 2.15), M.steel)
         for k in range(8):
             B.box((0.27, 0.27, 0.25), (s * 2.42, -0.1, 0.15 + k * 0.5), M.yellow if k % 2 == 0 else M.black)
-    B.box((5.0, 0.6, 0.6), (0.0, -0.05, 4.6), M.shutter)        # rolled-up shutter drum
-    B.box((16.4, 0.12, 0.8), (0.0, -0.12, 5.15), M.black)       # services band
-    lib.text_obj('ДИАГНОСТИКА  ·  РЕМОНТ  ·  ШИНОМОНТАЖ', size=0.36, loc=(0.0, -0.19, 5.15), rot=(math.pi / 2, 0, 0),
+    B.box((5.0, 0.6, 0.5), (0.0, -0.05, 4.55), M.shutter)        # rolled-up shutter drum
+    B.box((16.4, 0.12, 0.6), (0.0, -0.12, 5.1), M.black)        # services band
+    lib.text_obj('ДИАГНОСТИКА  ·  РЕМОНТ  ·  ШИНОМОНТАЖ', size=0.3, loc=(0.0, -0.19, 5.08), rot=(math.pi / 2, 0, 0),
                  mat_=_em('BandTxt', '#F2F4F8', 3.0), font=font, extrude=0.005, name='BandTxt', coll=coll)
     lib.text_obj('77', size=1.5, loc=(-5.2, -0.09, 2.1), rot=(math.pi / 2, 0, 0), mat_=M.white, font=font, extrude=0.003,
                  name='Stencil77', coll=coll)
@@ -141,7 +141,7 @@ def service(B, M, coll, font, rng, lights):
         B.box((0.42, 0.3, 0.03), (x, -0.3, 4.68), _em('WallLamp', '#F0F4FF', 8.0))
         lights.append((V((x, -0.9, 4.4)), '#E8F0FF', 120.0))
     B.box((1.4, 0.04, 1.0), (7.0, -0.02, 6.2), M.lit)
-    return 5.75
+    return 5.95
 
 
 def yard(B, M, coll, font, rng, lights):
@@ -219,7 +219,7 @@ def scene(coll, rng, font, shot, fps):
     rp = random.Random(41)
     mech = P2.person((1.2, 4.4, 0.0), math.pi + 0.3, height=1.0, rng=rp, coll=coll, name='Mechanic')
     P2.stand(mech, rp)
-    p = P2.person((6.6, -5.6, 0.0), 2.6, height=0.98, rng=rp, coll=coll, name='Client')
+    p = P2.person((4.0, -2.3, 0.0), math.pi / 2, height=0.98, rng=rp, coll=coll, name='Client')
     P2.stand(p, rp)
     w = P2.person((-18.0, -13.0, 0.0), 0, height=1.0, rng=rp, coll=coll, name='Walker0')
     P2.walk(w, speed=1.2, phase=0.3, height=1.0, fps=fps)
@@ -228,7 +228,7 @@ def scene(coll, rng, font, shot, fps):
     moon = lib.light('SUN', (0, 0, 50), energy=0.1, color='#8FA4DC', size=2.0, name='MoonFill', shadow=False)
     moon.rotation_euler = (math.radians(35), 0, math.radians(200))
     for p_, col, e in lights:
-        lib.light('POINT', tuple(p_), energy=e, color=col, size=0.25, name='ServiceLight')
+        lib.light('POINT', tuple(p_), energy=e, color=col, size=0.25, name='ServiceLight', shadow=False)
 
     def cam(zc):
         P = [(0.0, V((8.2, -8.6, 0.6))), (2.8, V((5.6, -9.6, 2.0))), (4.8, V((2.0, -10.4, zc - 0.6))),

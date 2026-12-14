@@ -31,7 +31,9 @@ class Mats:
         self.tile = lib.mat('ClubTile', '#15161B', rough=0.25, spec=0.8, bump=0.15, bump_scale=30)
         self.glass = lib.mat('AlleyGlass', '#0E1116', rough=0.06, spec=0.9)
         self.lit = [_em(f'AlleyWin{i}', c, s) for i, (c, s) in
-                    enumerate((('#FFC88A', 2.2), ('#BFD6FF', 1.8), ('#FF9ED8', 1.6), ('#FFE3B0', 2.6)))]
+                    enumerate((('#FFB070', 0.9), ('#8FB0F0', 0.7), ('#E07AC0', 0.8), ('#FFD9A0', 1.2),
+                              ('#7FE0D0', 0.6), ('#FF8A60', 0.7)))]
+        self.blind = lib.mat('Blind', '#1A1B20', rough=0.7)
         self.frame = lib.mat('AlleyFrame', '#2A2C30', rough=0.5, metal=0.5)
         self.ac = lib.mat('ACUnit', '#B9BAB5', rough=0.5, bump=0.2, bump_scale=40)
         self.dark = lib.mat('AlleyDark', '#0C0C0E', rough=0.6)
@@ -233,7 +235,11 @@ def club(B, M, coll, font, rng, lights):
         z = 8.0 + k * 3.1
         for x in (-4.2, -1.4, 1.4, 4.2):
             lit = rng.random() < 0.55
-            B.box((1.6, 0.04, 1.6), (x, -0.07, z), M.lit[1] if lit else M.glass)
+            B.box((1.6, 0.04, 1.6), (x, -0.07, z), rng.choice(M.lit[:2] + M.lit[4:]) if lit else M.glass)
+            if lit:                                                                  # half-drawn blinds
+                drop = rng.uniform(0.3, 1.1)
+                for j in range(int(drop / 0.11)):
+                    B.box((1.6, 0.03, 0.06), (x, -0.1, z + 0.78 - j * 0.11), M.blind)
             B.box((1.76, 0.12, 0.08), (x, -0.08, z - 0.84), M.frame)
             if rng.random() < 0.35:
                 ac_unit(B, M, None, x + 0.4, z - 1.2)
@@ -339,7 +345,7 @@ def scene(coll, rng, font, shot, fps):
         if p.x < -45:
             continue
         lib.light('POINT', tuple(p), energy=e, color=col, size=0.2, name='NeonLight',
-                  shadow=(V((p.x, p.y)) - V((2.0, -4.5))).length < 14.0)
+                  shadow=False)
 
     def cam(zc):
         P = [(0.0, V((10.5, -6.9, 0.45))), (2.8, V((7.2, -7.4, 2.2))), (4.8, V((2.4, -7.9, zc - 0.6))),

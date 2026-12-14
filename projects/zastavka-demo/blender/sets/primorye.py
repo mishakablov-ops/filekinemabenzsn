@@ -16,7 +16,8 @@ from borgo import Batch
 import pcommon as pc
 
 SEA_Z = -30.0
-SUN = V((-1.0, 0.55, 0.045)).normalized()
+SUN = V((math.sin(math.radians(27.0)), math.cos(math.radians(27.0)), 0.044)).normalized()   # low over the sea, right of the sign
+CAPE = V((-30.0, 120.0))        # the headland moved west and out to sea so the opening shot sees open water
 
 
 def _em(name, col, s):
@@ -91,6 +92,7 @@ def terrain(B, x0, x1, y0, y1, nx, ny, hf, m):
 
 
 def headland_h(x, y):
+    x, y = x - CAPE.x, y - CAPE.y
     h = SEA_Z - 4.0
     for cx, cy, sx, sy, A in ((-200, 230, 110, 150, 150), (-360, 430, 150, 190, 190), (-115, 120, 45, 55, 70)):
         h += A * math.exp(-((x - cx) / sx) ** 2 - ((y - cy) / sy) ** 2)
@@ -129,6 +131,47 @@ def pine(B, greens, bark, x, y, z, h, rng):
                rng.choice(greens), scale=(1, 1, 0.45), seg=8, rings=5)
 
 
+def sunset_sky(sun_dir):
+    """Real sunset gradient by elevation (warm at the sea, pink band, violet, blue on top) + a wide warm glow and
+    a tight one around the sun. World Generated = view direction (-1..1)."""
+    w, nt, bg = lib.world_color('#000000', 1.0)
+    tc = nt.nodes.new('ShaderNodeTexCoord')
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(tc.outputs['Generated'], sep.inputs[0])
+    ramp = nt.nodes.new('ShaderNodeValToRGB')
+    cr = ramp.color_ramp
+    stops = ((0.0, '#F7A46C'), (0.05, '#F2946E'), (0.13, '#D9868E'), (0.26, '#9A78A8'), (0.45, '#5A68A4'),
+             (0.8, '#2C4478'))
+    cr.elements[0].position, cr.elements[0].color = stops[0][0], lib.C(stops[0][1])
+    cr.elements[1].position, cr.elements[1].color = stops[-1][0], lib.C(stops[-1][1])
+    for pos, col in stops[1:-1]:
+        cr.elements.new(pos).color = lib.C(col)
+    nt.links.new(sep.outputs['Z'], ramp.inputs['Fac'])
+    col = ramp.outputs['Color']
+    dot = nt.nodes.new('ShaderNodeVectorMath')
+    dot.operation = 'DOT_PRODUCT'
+    nt.links.new(tc.outputs['Generated'], dot.inputs[0])
+    dot.inputs[1].default_value = V(sun_dir).normalized()
+    for lo, pw, c, k in ((0.45, 2.5, '#FF9A50', 1.1), (0.985, 3.0, '#FFE0A0', 5.0)):
+        mr = nt.nodes.new('ShaderNodeMapRange')
+        mr.inputs['From Min'].default_value = lo
+        mr.inputs['From Max'].default_value = 1.0
+        nt.links.new(dot.outputs['Value'], mr.inputs['Value'])
+        pw_ = nt.nodes.new('ShaderNodeMath')
+        pw_.operation = 'POWER'
+        pw_.inputs[1].default_value = pw
+        nt.links.new(mr.outputs['Result'], pw_.inputs[0])
+        mix = nt.nodes.new('ShaderNodeMix')
+        mix.data_type = 'RGBA'
+        mix.blend_type = 'ADD'
+        nt.links.new(pw_.outputs[0], mix.inputs['Factor'])
+        nt.links.new(col, mix.inputs['A'])
+        mix.inputs['B'].default_value = tuple(x * k for x in lib.C(c)[:3]) + (1,)
+        col = mix.outputs['Result']
+    nt.links.new(col, bg.inputs['Color'])
+    return w
+
+
 def shrub(B, greens, x, y, z, rng, n=6, r=0.5):
     for k in range(n):
         B.ball(rng.uniform(0.5, 1.0) * r, (x + rng.uniform(-r, r), y + rng.uniform(-r, r), z + rng.uniform(0.1, r)),
@@ -144,7 +187,7 @@ def scene(coll, rng, font, shot, fps):
     rock = ground_mat('Scrub', '#4C5230', '#7A6A4C', scale=0.03, bump=0.6)
     lib.plane((700, 70), (-50, -32.5, 0.0), grass, name='Land', coll=coll)
     terrain(B, -700, 400, -260, -12, 110, 30, hills_h, grass)
-    terrain(B, -560, -40, 20, 700, 70, 80, headland_h, rock)
+    terrain(B, -590, -70, 40, 820, 70, 90, headland_h, rock)
     far = lib.mat('FarHills', '#6C6A8E', rough=1.0, emit='#B48FA8', emit_strength=0.35)
     terrain(B, -4500, 2500, 2600, 3400, 140, 4, lambda x, y: far_h(x, y) * (1.0 - abs(y - 3000) / 400) + SEA_Z, far)
     # cliff edge: rocks and shrubs along y 2..3.5 hide the land's straight border
@@ -168,7 +211,9 @@ def scene(coll, rng, font, shot, fps):
     for x in range(-300, 120, 2):
         D.box((0.1, 0.15, 0.75), (x, -2.4, 0.375), steel)
     D.box((420, 0.08, 0.32), (-90, -2.5, 0.6), steel)
-    for x in range(-300, 120, 24):                                 # reflectors on the rail
+    for x in range(-300, 120, 24):                                 # reflectors on the rail (none at the lens)
+        if -8 < x < 30:
+            continue
         D.box((0.05, 0.04, 0.08), (x, -2.56, 0.62), _em('Reflector', '#FF7A2A', 2.0))
     # gravel under the billboard, two floodlights pointing up at it
     D.box((10.0, 3.5, 0.05), (0.0, 0.2, 0.025), lib.mat('Gravel', '#8A8478', rough=0.95, bump=0.6, bump_scale=40))
@@ -193,25 +238,25 @@ def scene(coll, rng, font, shot, fps):
         x, y = rng.uniform(-200, 80), rng.uniform(-40, -11.5)
         shrub(D, greens, x, y, hills_h(x, y), rng, n=4, r=rng.uniform(0.5, 1.1))
     for k in range(60):
-        x, y = rng.uniform(-420, -90), rng.uniform(60, 500)
+        x, y = rng.uniform(-450, -120), rng.uniform(180, 620)
         h = headland_h(x, y)
         if h > SEA_Z + 15:
             cypress(B, cyp, bark, x, y, h, rng.uniform(10, 16), rng)
     # wild flowers at the camera's start
     flowers = [lib.mat(f'WildFlower{i}', c, rough=0.6) for i, c in enumerate(('#F2C230', '#B25FD8', '#F4F0E6', '#E8743A'))]
-    for k in range(160):
-        x, y = rng.uniform(9.0, 16.0), rng.uniform(-2.3, -1.6)
+    for k in range(180):
+        x, y = rng.uniform(3.0, 12.0), rng.uniform(-2.95, -2.62)
         D.ball(rng.uniform(0.03, 0.06), (x, y, rng.uniform(0.15, 0.45)), rng.choice(flowers), seg=6, rings=4)
         D.seg((x, y, 0.0), (x, y, 0.3), 0.006, greens[0])
     # lighthouse on the cape, a sailboat, the sun's disc
-    lx, ly = -112.0, 118.0
+    lx, ly = -112.0 + CAPE.x, 118.0 + CAPE.y
     lz = headland_h(lx, ly)
     B.cyl(2.2, 16.0, (lx, ly, lz), lib.mat('LighthouseWhite', '#EDEAE2', rough=0.6), n=16, r2=1.6)
     B.cyl(1.72, 2.5, (lx, ly, lz + 9.0), lib.mat('LighthouseRed', '#B8302A', rough=0.6), n=16)
     B.cyl(1.4, 1.6, (lx, ly, lz + 16.0), _em('LighthouseLamp', '#FFE6A8', 30.0), n=12)
     B.cyl(1.8, 1.2, (lx, ly, lz + 17.6), lib.mat('LighthouseRoof', '#2A2A2A', rough=0.5), n=12, r2=0.2)
     sail = lib.mat('Sail', '#F2EEE4', rough=0.7)
-    for bx, by, s in ((-160.0, 420.0, 1.0), (60.0, 700.0, 1.3)):
+    for bx, by, s in ((-40.0, 520.0, 1.0), (60.0, 700.0, 1.3), (395.0, 809.0, 1.8), (-260.0, 900.0, 1.4)):
         B.box((7.0 * s, 2.2 * s, 1.2 * s), (bx, by, SEA_Z + 0.5 * s), lib.mat('Hull', '#FFFFFF', rough=0.4))
         B.add([(bx - 2.5 * s, by, SEA_Z + 1.2 * s), (bx + 2.6 * s, by, SEA_Z + 1.2 * s), (bx - 0.2 * s, by, SEA_Z + 11 * s)],
               [(0, 1, 2)], sail)
@@ -228,14 +273,14 @@ def scene(coll, rng, font, shot, fps):
     pc.birds(coll, rng, 6, (-6.0, 14.0, 6.0), (-1.2, 0.6, 0.3), dur + 0.5, spread=(6.0, 4.0, 2.0), size=0.35,
              col='#F2F2EE', name='Gull')
     # light: low sun over the sea behind the billboard, warm sky
-    lib.world_gradient('#2E4F8E', '#FFB27A', '#3B3550', strength=1.1, sun_glow=(SUN, '#FFD08A', 0.35, 6.0))
+    sunset_sky(SUN)
     sun = lib.light('SUN', (0, 0, 50), energy=3.2, color='#FFB46E', size=1.0, name='SunsetSun')
     sun.rotation_euler = (-SUN).to_track_quat('-Z', 'Y').to_euler()
     sky = lib.light('SUN', (0, 0, 50), energy=0.6, color='#9DB4E8', size=10.0, name='SkyFill', shadow=False)
     sky.rotation_euler = (math.radians(40), 0, math.radians(15))
 
     def cam(zc):
-        P = [(0.0, V((12.5, -3.0, 0.85))), (2.8, V((8.0, -6.0, 2.4))), (4.8, V((3.0, -10.5, zc + 0.2))),
+        P = [(0.0, V((12.8, -3.5, 1.0))), (2.8, V((8.0, -6.0, 2.4))), (4.8, V((3.0, -10.5, zc + 0.2))),
              (6.0, V((0.0, -10.0, zc + 0.8))), (dur, V((0.0, -9.6, zc + 0.8)))]
         T = [(0.0, V((-12.0, 2.5, 2.2))), (1.3, V((-4.0, 1.0, 3.6))), (2.8, V((-0.8, -0.5, zc - 0.4))),
              (4.8, V((0.1, 0.0, zc - 0.1))), (6.0, V((0.0, 0.0, zc - 0.2))), (dur, V((0.0, 0.0, zc - 0.2)))]
@@ -245,7 +290,7 @@ def scene(coll, rng, font, shot, fps):
 
     def focus(zc):
         sp = V((0.0, 0.0, zc))
-        fl = V((11.6, -2.0, 0.35))
+        fl = V((9.4, -2.8, 0.35))
         return [(0.0, fl), (0.5, fl), (1.2, sp), (dur, sp)]
 
     return dict(scale=0.75, zb=4.4, y_face=0.0, mount='pole', z_floor=0.0, cam=cam, focus=focus,
