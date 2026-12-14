@@ -2,7 +2,7 @@
 (времена из строки EVENTS сборки), гудение неона растёт с числом горящих букв, мягкий «вдох» на наезде к логотипу.
     python3 sound.py --events 0.7,1.08,... --dur 7 --sfx <blender/kit/audio/sfx> --out zvuk.wav
 Громкость потом приводится к -14 LUFS при сборке MP4 (ffmpeg loudnorm)."""
-import argparse, subprocess, wave
+import argparse, json, subprocess, wave
 import numpy as np
 
 SR = 48000
@@ -30,6 +30,169 @@ def lp_fast(x, cutoff):
     return np.fft.irfft(X, n=len(x), axis=0)
 
 
+# ----------------------------------------------------------------------------- 14.12.2026: sign animation sounds
+def _put(mix, t, sig, gain=1.0, pan=0.0):
+    s0 = int(t * SR)
+    if s0 >= len(mix) or s0 + len(sig) <= 0:
+        return
+    if s0 < 0:
+        sig, s0 = sig[-s0:], 0
+    sig = sig[:len(mix) - s0]
+    mix[s0:s0 + len(sig), 0] += sig * gain * (1 - pan)
+    mix[s0:s0 + len(sig), 1] += sig * gain * (1 + pan)
+
+
+def _env(n, att, dec):
+    t = np.arange(n) / SR
+    return np.minimum(1.0, t / max(att, 1e-4)) * np.exp(-t / dec)
+
+
+def _noise(rng, dur, cut):
+    x = rng.standard_normal(int(dur * SR))
+    return lp_fast(x[:, None], cut)[:, 0]
+
+
+def _whoosh(rng, dur=0.3, lo=500.0, hi=3500.0):
+    n = int(dur * SR)
+    x = rng.standard_normal(n)
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(n, 1 / SR)
+    X *= np.exp(-((np.log(f + 1) - np.log((lo + hi) / 2)) ** 2) / 1.2)
+    y = np.fft.irfft(X, n=n)
+    y *= np.sin(np.linspace(0, np.pi, n)) ** 2
+    return y / (np.abs(y).max() + 1e-9)
+
+
+def _clank(rng, f0=420.0, dec=0.18):
+    n = int(0.6 * SR)
+    t = np.arange(n) / SR
+    y = sum(np.sin(2 * np.pi * f0 * k * (1 + rng.uniform(-0.01, 0.01)) * t) * np.exp(-t / (dec / k ** 0.5)) / k
+            for k in (1, 2.76, 5.4, 8.9))
+    y += rng.standard_normal(n) * np.exp(-t / 0.004) * 0.8
+    return y / np.abs(y).max()
+
+
+def _thud(f0=70.0, dec=0.12):
+    n = int(0.4 * SR)
+    t = np.arange(n) / SR
+    f = f0 * (1 + 1.5 * np.exp(-t / 0.02))
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / dec)
+
+
+def _crackle(rng, dur=0.5, dens=0.006):
+    n = int(dur * SR)
+    y = np.zeros(n)
+    k = rng.random(n) < dens
+    y[k] = rng.uniform(-1, 1, k.sum())
+    y = y - lp_fast(y[:, None], 3000.0)[:, 0]
+    return y * np.exp(-np.arange(n) / (dur * SR * 0.45))
+
+
+def _hiss(rng, dur=1.0):
+    n = int(dur * SR)
+    y = rng.standard_normal(n)
+    y = y - lp_fast(y[:, None], 2500.0)[:, 0]
+    return y * _env(n, 0.05, dur * 0.4)
+
+
+def _glitch(rng, dur=0.35):
+    n = int(dur * SR)
+    y = np.zeros(n)
+    i = 0
+    while i < n:
+        L = int(rng.uniform(0.01, 0.05) * SR)
+        kind = rng.integers(3)
+        t = np.arange(L) / SR
+        if kind == 0:
+            seg = np.sign(np.sin(2 * np.pi * rng.uniform(200, 1800) * t))
+        elif kind == 1:
+            seg = np.round(rng.standard_normal(L) * 2) / 2
+        else:
+            seg = np.zeros(L)
+        y[i:i + L] = seg[:n - i] * rng.uniform(0.3, 1.0)
+        i += L
+    return y
+
+
+def _tick(rng):
+    n = int(0.03 * SR)
+    y = rng.standard_normal(n) * np.exp(-np.arange(n) / (0.0025 * SR))
+    return y - lp_fast(y[:, None], 1800.0)[:, 0]
+
+
+def _screech(rng, dur=0.28):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    f = 2300 - 700 * t / dur + 60 * np.sin(2 * np.pi * 30 * t)
+    y = np.sin(2 * np.pi * np.cumsum(f) / SR) * 0.6 + rng.standard_normal(n) * 0.25
+    return y * _env(n, 0.01, dur * 0.5)
+
+
+def _zap(rng, dur=0.8):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    f = 90 + 220 * t / dur
+    y = np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)) * 0.5 + rng.standard_normal(n) * 0.2
+    y = lp_fast(y[:, None], 2600.0)[:, 0]
+    return y * np.minimum(1, t / 0.05) * np.minimum(1, (dur - t) / 0.08 + 0.0)
+
+
+def _shimmer(dur=0.8):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    y = sum(np.sin(2 * np.pi * f * t + k) for k, f in enumerate((2093, 2637, 3136, 4186)))
+    return y / 4 * np.sin(np.linspace(0, np.pi, n)) ** 1.5
+
+
+def _boom(rng, dur=1.6):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    f = 48 * (1 + 0.8 * np.exp(-t / 0.05))
+    y = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.5)
+    y += lp_fast(rng.standard_normal(n)[:, None], 900.0)[:, 0] * np.exp(-t / 0.15) * 0.8
+    return y
+
+
+def fx_layer(mix, fx, rng):
+    """Every brand has its own sign animation (sets/zastavka.py STYLE) and so its own sounds; the trace, the glint and the
+    final flare are shared: an electric zap, a bright shimmer and a low boom with a chime."""
+    st = fx.get('style', 'swing')
+    land = fx.get('land', [])
+    for i, t in enumerate(land):
+        pan = -0.5 + i / max(1, len(land) - 1)
+        if st == 'swing':
+            _put(mix, t - 0.3, _whoosh(rng, 0.3, 300, 2500), 0.25, pan)
+            _put(mix, t, _clank(rng, rng.uniform(380, 520)), 0.28, pan)
+        elif st == 'drop':
+            _put(mix, t - 0.34, _whoosh(rng, 0.34, 900, 5000), 0.12, pan)
+            _put(mix, t, _thud(rng.uniform(80, 110), 0.1), 0.55, pan)
+            _put(mix, t + 0.11, _thud(rng.uniform(160, 200), 0.05), 0.18, pan)
+        elif st == 'glitch':
+            _put(mix, t - 0.42, _glitch(rng, 0.42), 0.16, pan)
+            _put(mix, t, _thud(120, 0.06), 0.35, pan)
+        elif st == 'slide':
+            _put(mix, t - 0.32, _whoosh(rng, 0.34, 200, 1500), 0.45, pan)
+            _put(mix, t - 0.02, _screech(rng), 0.12, pan)
+            _put(mix, t, _thud(65, 0.14), 0.4, pan)
+        elif st == 'flap':
+            _put(mix, t, _clank(rng, rng.uniform(900, 1200), 0.05), 0.12, pan)
+    for t in fx.get('sparks', []):
+        _put(mix, t, _crackle(rng, 0.5), 0.5, rng.uniform(-0.5, 0.5))
+    for t in fx.get('steam', []):
+        _put(mix, t + 0.02, _hiss(rng, 1.0), 0.06, rng.uniform(-0.4, 0.4))
+    for t in fx.get('flaps', []):
+        _put(mix, t, _tick(rng), 0.35, rng.uniform(-0.5, 0.5))
+    if st == 'glitch':
+        _put(mix, 5.15, _glitch(rng, 0.2), 0.14)
+    if fx.get('trace'):
+        _put(mix, fx['trace'], _zap(rng, 0.8), 0.08, 0.3)
+    if fx.get('sweep'):
+        _put(mix, fx['sweep'][0], _shimmer(fx['sweep'][1] - fx['sweep'][0] + 0.3), 0.06)
+    if fx.get('pulse'):
+        _put(mix, fx['pulse'], _boom(rng), 0.6)
+        _put(mix, fx['pulse'] + 0.02, _shimmer(0.9), 0.07)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--events', required=True)
@@ -37,6 +200,7 @@ def main():
     ap.add_argument('--sfx', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--seed', type=int, default=6)
+    ap.add_argument('--fx', default='', help='14.12.2026: JSON from the FX line of the build (sign animation cues)')
     a = ap.parse_args()
     rng = np.random.default_rng(a.seed)
     ev = [float(t) for t in a.events.split(',')]
@@ -79,6 +243,8 @@ def main():
         z = lp_fast((buzz * gate)[:, None], 3500.0)[:, 0] * np.exp(-tz / 0.08) * 0.22
         e2 = s0 + int(0.008 * SR)
         mix[e2:e2 + Lz] += np.stack([z, z], 1)[:max(0, min(Lz, n - e2))]
+    if a.fx:
+        fx_layer(mix, json.loads(a.fx), rng)
     # the push-in to the logo (4.3-6.0 s): a soft airy swell
     s0, s1 = int(4.2 * SR), int(6.2 * SR)
     air = lp_fast(rng.standard_normal((s1 - s0, 2)), 1200.0)

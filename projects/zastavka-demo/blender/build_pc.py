@@ -63,6 +63,8 @@ def main():
         sys.modules['sila_hero'].alive_all(sc, seed=sum(map(ord, a.shot)))
     if res.get('events'):
         print(f'EVENTS {a.shot} ' + ','.join(f'{t:.3f}' for t in res['events']), flush=True)
+    if res.get('fx'):                            # 14.12.2026: sign animation cues for the sound (tools/sound.py --fx)
+        print(f'FX {a.shot} ' + json.dumps(res['fx']), flush=True)
     print(f'BUILD {a.shot} set={shot["set"]}/{shot.get("variant")} frames={sc.frame_end} built in {time.time() - t0:.1f}s', flush=True)
     if a.dry:
         print(f'DRY {a.shot} objects={len(bpy.data.objects)}', flush=True)

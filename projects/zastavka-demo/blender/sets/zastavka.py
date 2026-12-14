@@ -32,6 +32,243 @@ LOGO = [os.environ.get('ZASTAVKA_LOGO', ''), os.path.join(HERE, '..', 'assets', 
 NAME = os.environ.get('ZASTAVKA_NAME', 'AIPOLLON')
 NEON = '#FF9A52'          # warm orange of the covers, close to the gold of the engraving
 F = lib.sec2f
+# 14.12.2026 mike: «добавь для вывески анимацию профессиональную, а то по факту просто стенд». The sign now builds
+# itself: each letter swings in like a door and lands with a spark burst, neon lines run out of the medallion along the
+# panel, a white glint sweeps over the lockup on the close-up and everything pulses once at the end.
+NEON_MATS = []                                   # every neon tube material: the final pulse keys them all
+SPARKS = []                                      # (t, x, y, z) of each landing: a burst of sparks there
+T_SWEEP = (5.75, 6.45)                           # the glint crosses the sign while the logo fills the frame
+T_PULSE = 6.4                                    # everything flares once, the bulbs stop chasing and stay on
+
+
+def _key1(owner, path, frame, value, interp='BEZIER', index=-1):
+    """One keyframe with its own interpolation (lib.key_value re-sets every key of the datablock)."""
+    if index >= 0:
+        getattr(owner, path)[index] = value
+        owner.keyframe_insert(path, index=index, frame=frame)
+    else:
+        setattr(owner, path, value)
+        owner.keyframe_insert(path, frame=frame)
+    full = owner.path_from_id(path) if hasattr(owner, 'path_from_id') and owner != owner.id_data else path
+    ad = owner.id_data.animation_data
+    for fc in ad.action.fcurves:
+        if fc.data_path == full and (index < 0 or fc.array_index == index):
+            for kp in fc.keyframe_points:
+                if abs(kp.co.x - frame) < 0.5:
+                    kp.interpolation = interp
+                    if interp == 'BEZIER':
+                        kp.handle_left_type = kp.handle_right_type = 'AUTO_CLAMPED'
+
+
+def _glint(m, ref, x0, x1, strength, width=0.45):
+    """A slanted white band of light that runs along the sign's x (in the frame of `ref`) during T_SWEEP: an extra
+    emission added on top of the material, so the keyed neon strength stays as it is."""
+    nt = m.node_tree
+    out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
+    if not out.inputs['Surface'].links:
+        return
+    src = out.inputs['Surface'].links[0].from_socket
+    N = nt.nodes.new
+    tc = N('ShaderNodeTexCoord')
+    tc.object = ref
+    sep = N('ShaderNodeSeparateXYZ')
+    nt.links.new(tc.outputs['Object'], sep.inputs[0])
+    val = N('ShaderNodeValue')
+    _key1(val.outputs[0], 'default_value', 1, x0, 'CONSTANT')
+    _key1(val.outputs[0], 'default_value', F(T_SWEEP[0]), x0, 'SINE')
+    _key1(val.outputs[0], 'default_value', F(T_SWEEP[1]), x1, 'CONSTANT')
+
+    def op(o, a, b):
+        n = N('ShaderNodeMath')
+        n.operation = o
+        for i, v in enumerate((a, b)):
+            if isinstance(v, (int, float)):
+                n.inputs[i].default_value = v
+            else:
+                nt.links.new(v, n.inputs[i])
+        return n.outputs[0]
+    slant = op('MULTIPLY', sep.outputs['Z'], 0.5)
+    d = op('SUBTRACT', sep.outputs['X'], op('ADD', val.outputs[0], slant))
+    q = op('DIVIDE', d, width)
+    g = op('EXPONENT', op('MULTIPLY', op('MULTIPLY', q, q), -1.0), 0.0)
+    em = N('ShaderNodeEmission')
+    em.inputs['Color'].default_value = (1.0, 0.97, 0.92, 1.0)
+    nt.links.new(op('MULTIPLY', g, strength), em.inputs['Strength'])
+    add = N('ShaderNodeAddShader')
+    nt.links.new(src, add.inputs[0])
+    nt.links.new(em.outputs[0], add.inputs[1])
+    nt.links.new(add.outputs[0], out.inputs['Surface'])
+
+
+STYLE = 'swing'                                  # shot["fx"]: swing / drop / glitch / slide / flap
+PUFFS = []                                       # (t, x, y, z): steam puffs for the kitchen
+
+
+def _intro(ob, x, y, z, w, h, t_on, rng):
+    """How one channel letter arrives, by STYLE; it is fully in place and lit at t_on.
+    swing  - a door on its left edge swings shut, overshoots, sparks fly (studio, AIPOLLON)
+    drop   - falls from above and lands with a squash-and-stretch, a puff of steam (kitchen)
+    glitch - jumps around in broken frames, stretched and missing, then locks (games)
+    slide  - shoots in from the right like a car, stretched by speed, brakes with sparks (auto)
+    flap   - spins on its horizontal middle like a split-flap departure board (travel)"""
+    R = math.radians
+    if STYLE == 'swing':
+        _key1(ob, 'rotation_euler', 1, R(-88), 'CONSTANT', index=2)
+        _key1(ob, 'rotation_euler', F(t_on - 0.3), R(-88), 'QUAD', index=2)
+        _key1(ob, 'rotation_euler', F(t_on), R(9), 'SINE', index=2)
+        _key1(ob, 'rotation_euler', F(t_on + 0.09), R(-3), 'SINE', index=2)
+        _key1(ob, 'rotation_euler', F(t_on + 0.18), 0.0, 'CONSTANT', index=2)
+        SPARKS.append((t_on, x + w * 0.5, y - 0.2, z))
+    elif STYLE == 'drop':
+        hi = z + 2.6
+        _key1(ob, 'scale', 1, (0, 0, 0), 'CONSTANT')
+        _key1(ob, 'scale', F(t_on - 0.34) - 1, (0, 0, 0), 'CONSTANT')
+        _key1(ob, 'scale', F(t_on - 0.34), (0.92, 1.12, 1.0), 'LINEAR')
+        _key1(ob, 'scale', F(t_on), (1.22, 0.74, 1.0), 'SINE')            # squash on the hit
+        _key1(ob, 'scale', F(t_on + 0.1), (0.94, 1.1, 1.0), 'SINE')       # stretch back up
+        _key1(ob, 'scale', F(t_on + 0.2), (1.03, 0.97, 1.0), 'SINE')
+        _key1(ob, 'scale', F(t_on + 0.3), (1, 1, 1), 'CONSTANT')
+        ob.location.x -= w * 0.11                                         # the squash spreads both ways
+        x0 = ob.location.x
+        _key1(ob, 'location', F(t_on), x0, 'SINE', index=0)
+        _key1(ob, 'location', F(t_on + 0.1), x0 + w * 0.14, 'SINE', index=0)
+        _key1(ob, 'location', F(t_on + 0.3), x0 + w * 0.11, 'CONSTANT', index=0)
+        _key1(ob, 'location', 1, hi, 'CONSTANT', index=2)
+        _key1(ob, 'location', F(t_on - 0.34), hi, 'QUAD', index=2)        # gravity: quad ease-in
+        _key1(ob, 'location', F(t_on), z, 'SINE', index=2)
+        _key1(ob, 'location', F(t_on + 0.12), z + 0.16, 'SINE', index=2)  # a little hop
+        _key1(ob, 'location', F(t_on + 0.24), z, 'CONSTANT', index=2)
+        PUFFS.append((t_on, x + w * 0.5, y - 0.25, z))
+    elif STYLE == 'glitch':
+        f0, f1 = F(t_on - 0.42), F(t_on)
+        lx, lz = ob.location.x, ob.location.z
+        _key1(ob, 'scale', 1, (0, 0, 0), 'CONSTANT')
+        f = f0
+        while f < f1:
+            on = rng.random() > 0.3
+            sx = rng.uniform(0.5, 1.6) if on else 0.0
+            _key1(ob, 'scale', f, (sx, rng.uniform(0.85, 1.15) if on else 0.0, 1.0), 'CONSTANT')
+            _key1(ob, 'location', f, (lx + rng.uniform(-0.35, 0.35), y + rng.uniform(-0.3, 0.0),
+                                      lz + rng.uniform(-0.18, 0.18)), 'CONSTANT')
+            f += rng.choice((1, 2, 2, 3))
+        _key1(ob, 'scale', f1, (1, 1, 1), 'CONSTANT')
+        _key1(ob, 'location', f1, (lx, y, lz), 'CONSTANT')
+        for tg in (5.15, 5.2 + rng.uniform(0.0, 0.12)):                  # an after-shock on the push-in
+            g = F(tg)
+            _key1(ob, 'location', g, (lx + rng.uniform(-0.2, 0.2), y, lz + rng.uniform(-0.08, 0.08)), 'CONSTANT')
+            _key1(ob, 'scale', g, (rng.uniform(0.8, 1.3), 1.0, 1.0), 'CONSTANT')
+            _key1(ob, 'location', g + 2, (lx, y, lz), 'CONSTANT')
+            _key1(ob, 'scale', g + 2, (1, 1, 1), 'CONSTANT')
+    elif STYLE == 'slide':
+        lx = ob.location.x
+        far = lx + 14.0
+        _key1(ob, 'location', 1, far, 'CONSTANT', index=0)
+        _key1(ob, 'location', F(t_on - 0.3), far, 'EXPO', index=0)       # fast in, hard brake
+        _key1(ob, 'location', F(t_on), lx - 0.12, 'SINE', index=0)
+        _key1(ob, 'location', F(t_on + 0.12), lx + 0.04, 'SINE', index=0)
+        _key1(ob, 'location', F(t_on + 0.22), lx, 'CONSTANT', index=0)
+        _key1(ob, 'scale', 1, (0, 0, 0), 'CONSTANT')
+        _key1(ob, 'scale', F(t_on - 0.3) - 1, (0, 0, 0), 'CONSTANT')
+        _key1(ob, 'scale', F(t_on - 0.3), (2.4, 0.9, 1.0), 'EXPO')       # stretched by speed
+        _key1(ob, 'scale', F(t_on), (0.86, 1.06, 1.0), 'SINE')
+        _key1(ob, 'scale', F(t_on + 0.14), (1, 1, 1), 'CONSTANT')
+        _key1(ob, 'rotation_euler', F(t_on - 0.05), R(0), 'SINE', index=1)
+        _key1(ob, 'rotation_euler', F(t_on + 0.06), R(-5), 'SINE', index=1)  # nose dips as it brakes
+        _key1(ob, 'rotation_euler', F(t_on + 0.2), R(0), 'CONSTANT', index=1)
+        SPARKS.append((t_on, x + 0.05, y - 0.2, z))
+    elif STYLE == 'flap':
+        piv = lib.empty('Flap', (x + w / 2, y - 0.06, z + h / 2), coll=ob.users_collection[0])
+        bpy.context.view_layer.update()
+        ob.parent = piv
+        ob.matrix_parent_inverse = piv.matrix_world.inverted()
+        turns = rng.choice((2, 3))
+        a0 = -2 * math.pi * turns
+        _key1(piv, 'rotation_euler', 1, a0, 'CONSTANT', index=0)
+        _key1(piv, 'rotation_euler', F(t_on - 0.55), a0, 'CUBIC', index=0)
+        _key1(piv, 'rotation_euler', F(t_on), R(8), 'SINE', index=0)
+        _key1(piv, 'rotation_euler', F(t_on + 0.08), R(-3), 'SINE', index=0)
+        _key1(piv, 'rotation_euler', F(t_on + 0.16), 0.0, 'CONSTANT', index=0)
+        for k in range(turns * 2):                                       # the clack of each half turn
+            FLAPS.append(round(t_on - 0.55 + 0.55 * (k + 1) / (turns * 2 + 0.5), 3))
+
+
+FLAPS = []
+
+
+def _puffs(coll, rng):
+    """Steam from the kitchen letters as they land: soft white blobs that swell, rise and fade."""
+    if not PUFFS:
+        return
+    for i, (t, x, y, z) in enumerate(PUFFS):
+        for j in range(3):
+            m = bpy.data.materials.new(f'Steam{i}_{j}')
+            m.use_nodes = True
+            b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+            b.inputs['Base Color'].default_value = (1, 1, 1, 1)
+            b.inputs['Roughness'].default_value = 1.0
+            b.inputs['Emission Color'].default_value = lib.C(NEON)
+            b.inputs['Emission Strength'].default_value = 0.25
+            m.surface_render_method = 'BLENDED'
+            a = b.inputs['Alpha']
+            life = rng.uniform(0.9, 1.4)
+            _key1(a, 'default_value', 1, 0.0, 'CONSTANT')
+            _key1(a, 'default_value', F(t) - 1, 0.0, 'CONSTANT')
+            _key1(a, 'default_value', F(t), 0.5, 'SINE')
+            _key1(a, 'default_value', F(t + life), 0.0, 'CONSTANT')
+            p0 = V((x + rng.uniform(-0.4, 0.4), y - rng.uniform(0.0, 0.3), z + rng.uniform(0.0, 0.2)))
+            ob = lib.sphere(0.22, tuple(p0), m, 16, 8, name='Steam', coll=coll)
+            ob.visible_shadow = False
+            _key1(ob, 'scale', 1, (0.3, 0.3, 0.3), 'CONSTANT')
+            _key1(ob, 'scale', F(t), (0.3, 0.3, 0.3), 'SINE')
+            k = rng.uniform(1.6, 2.4)
+            _key1(ob, 'scale', F(t + life), (k, k * 0.8, k), 'CONSTANT')
+            _key1(ob, 'location', F(t), tuple(p0), 'SINE')
+            _key1(ob, 'location', F(t + life), tuple(p0 + V((rng.uniform(-0.4, 0.4), -0.2, rng.uniform(1.0, 1.6)))),
+                  'CONSTANT')
+
+
+def _sparks(coll, rng, n=9):
+    """Hot sparks thrown from where each letter lands: tiny glowing beads on a ballistic arc that burn out."""
+    if not SPARKS:
+        return
+    m, _ = lib.emission_mat('Spark', '#FFE2A6', 40.0)
+    for t, x, y, z in SPARKS:
+        for _ in range(n):
+            v = V((rng.uniform(-1.8, 1.8), rng.uniform(-1.6, -0.4), rng.uniform(0.4, 2.8)))
+            life = rng.uniform(0.35, 0.7)
+            p0 = V((x + rng.uniform(-0.25, 0.25), y, z + rng.uniform(0.0, 0.15)))
+            ob = lib.sphere(rng.uniform(0.012, 0.024), tuple(p0), m, 6, 4, scale=(1, 1, 1.8), name='Spark', coll=coll)
+            ob.visible_shadow = False
+            _key1(ob, 'scale', 1, (0, 0, 0), 'CONSTANT')
+            _key1(ob, 'scale', F(t) - 1, (0, 0, 0), 'CONSTANT')
+            _key1(ob, 'scale', F(t), (1, 1, 1), 'LINEAR')
+            _key1(ob, 'scale', F(t + life), (0, 0, 0), 'CONSTANT')
+            for k in range(7):
+                tt = life * k / 6
+                p = p0 + v * tt + V((0, 0, -4.9 * tt * tt))
+                _key1(ob, 'location', F(t + tt), tuple(p), 'LINEAR')
+
+
+def _trace(coll, pts, t0, t1, name):
+    """A neon line that draws itself along pts between t0 and t1 (curve bevel grows from its start)."""
+    cu = bpy.data.curves.new(name, 'CURVE')
+    cu.dimensions = '3D'
+    cu.bevel_depth = 0.03
+    cu.bevel_resolution = 3
+    cu.use_fill_caps = True
+    cu.bevel_factor_mapping_end = 'SPLINE'
+    sp = cu.splines.new('POLY')
+    sp.points.add(len(pts) - 1)
+    for p, q in zip(sp.points, pts):
+        p.co = (q[0], q[1], q[2], 1.0)
+    m, _ = _neon_mat(name + 'Mat', t0, 1, random.Random(len(name)))
+    cu.materials.append(m)
+    ob = bpy.data.objects.new(name, cu)
+    coll.objects.link(ob)
+    _key1(cu, 'bevel_factor_end', 1, 0.0, 'CONSTANT')
+    _key1(cu, 'bevel_factor_end', F(t0), 0.0, 'SINE')
+    _key1(cu, 'bevel_factor_end', F(t1), 1.0, 'CONSTANT')
+    return ob
 
 
 def _first(paths):
@@ -56,6 +293,7 @@ def _neon_mat(name, t_on, flick, rng):
         lib.key_value(s, F(t), rng.uniform(0.0, 0.8), 'CONSTANT')
         t += rng.uniform(0.04, 0.07)
     lib.key_value(s, F(t), 8.0, 'CONSTANT')
+    NEON_MATS.append(m)
     return m, t
 
 
@@ -105,10 +343,12 @@ def _logo_disc(coll, center, r, t_on, rng):
         lib.key_value(s_, 1, 0.0, 'CONSTANT')
         t = t_on + 0.15
         k = 0
-        while t < 12.0:
+        while t < T_PULSE:
             lib.key_value(s_, F(t), 9.0 if (k + g) % 2 == 0 else 2.0, 'CONSTANT')
             t += 0.22
             k += 1
+        lib.key_value(s_, F(T_PULSE), 16.0, 'CONSTANT')
+        lib.key_value(s_, F(T_PULSE + 0.35), 10.0, 'CONSTANT')
         bulbs.append(bm_)
     nb = 28
     for k in range(nb):
@@ -143,6 +383,10 @@ def _letters(coll, x0, y, z, size, t0, step, rng):
         face.data.offset = -0.012                # a hair inside the body's outline: the metal rim shows around the light
         bpy.context.view_layer.update()
         w = ob.dimensions.x
+        if t0 < 50:                              # 14.12: each brand has its own way the letters arrive
+            face.parent = ob
+            face.matrix_parent_inverse = ob.matrix_world.inverted()
+            _intro(ob, x, y, z, w, ob.dimensions.y, t_on, rng)
         x += w + size * TRACK
         obs += [ob, face]
         times.append((t_on, t_hold))
@@ -158,7 +402,8 @@ ASSETS = os.path.join(HERE, '..', 'assets')
 def _brand(shot):
     """06.12.2026: the same roof sign for other channels (портфолио кворка, 5 примеров): shot["brand"] sets the name,
     tagline, logo picture, fonts, neon/bulb/trim colours and the letter spacing. Without it: AIPOLLON with Hermes."""
-    global NAME, TAGLINE, NEON, FONTS, FONT_TAG, LOGO, TRACK, BULB, TRIM
+    global NAME, TAGLINE, NEON, FONTS, FONT_TAG, LOGO, TRACK, BULB, TRIM, STYLE
+    STYLE = shot.get('fx', 'swing')
     b = shot.get('brand') or {}
     A = lambda f: os.path.join(ASSETS, f)
     NAME = b.get('name', NAME)
@@ -465,6 +710,28 @@ def build(shot, fps):
     lib.box((total + 0.4, 0.03, 0.03), (0.0, y_sign - 0.22, zlow + 0.55), steel, bevel=0, name='CatwalkRail', coll=sign)
     for x in (-total / 2 + 0.5, total / 2 - 0.5):          # small spot lamps under the catwalk wash the panel
         lib.cyl(0.07, 0.18, (x, y_sign - 0.5, zlow - 0.3), steel, rot=(0.7, 0, 0), verts=12, name='SignSpot', coll=sign)
+    # 14.12: neon lines run out of the medallion along the top and the bottom of the panel and meet on the right
+    t_tr = times[-1][1] + 0.1
+    xa, xr = px - pw / 2 + 0.05, px + pw / 2 + 0.13
+    zt, zbt = pz + ph / 2 + 0.13, pz - ph / 2 - 0.13
+    yt = y_sign - 0.03
+    _trace(sign, [(xa, yt, zt), (xr, yt, zt), (xr, yt, pz + 0.02)], t_tr, t_tr + 0.8, 'TraceTop')
+    _trace(sign, [(xa, yt, zbt), (xr, yt, zbt), (xr, yt, pz - 0.02)], t_tr, t_tr + 0.8, 'TraceBot')
+    # the glint on the close-up: over the neon faces, the metal letter bodies, the bronze frame and the medallion
+    ref = lib.empty('SweepRef', (0.0, y_sign, zc), coll=sign)
+    x0, x1 = -total / 2 - 1.5, total / 2 + 1.5
+    for m in list(NEON_MATS):
+        _glint(m, ref, x0, x1, 22.0)
+    for nm, k in (('LetterBody', 5.0), ('SignBronze', 9.0), ('LogoDisc', 3.0), ('SignPanel', 0.6)):
+        if nm in bpy.data.materials:
+            _glint(bpy.data.materials[nm], ref, x0, x1, k)
+    for m in NEON_MATS:                          # the final flare of every tube
+        sk = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Emission Strength']
+        _key1(sk, 'default_value', F(T_PULSE - 0.05), 8.0, 'BEZIER')
+        _key1(sk, 'default_value', F(T_PULSE + 0.1), 17.0, 'BEZIER')
+        _key1(sk, 'default_value', F(T_PULSE + 0.55), 9.0, 'CONSTANT')
+    _sparks(sign, rng)
+    _puffs(sign, rng)
     # the sign lights the roof: a warm area light in front of it, keyed with the letters
     glow = lib.light('AREA', (0.0, y_sign - 2.2, zb - 0.6), rot=(math.radians(28), 0, 0), energy=0.0, color=NEON,
                      size=total, name='SignGlow')
@@ -476,7 +743,13 @@ def build(shot, fps):
     for i, (t_on, t_hold) in enumerate(times):
         glow.data.energy = 120.0 + 1600.0 * (i + 1) / n
         glow.data.keyframe_insert('energy', frame=F(t_hold))
+    for t, e in ((T_PULSE - 0.05, 1720.0), (T_PULSE + 0.1, 3200.0), (T_PULSE + 0.55, 1900.0)):
+        glow.data.energy = e
+        glow.data.keyframe_insert('energy', frame=F(t))
     events = [round(t_logo, 3)] + [round(t, 3) for t, _ in times]
+    fx = dict(style=STYLE, land=[round(t, 3) for t, _ in times[:-1]], sparks=[round(t, 3) for t, *_ in SPARKS],
+              steam=[round(t, 3) for t, *_ in PUFFS], flaps=FLAPS, trace=round(t_tr, 3), sweep=list(T_SWEEP),
+              pulse=T_PULSE)
 
     # ------------------------------------------------------------------ the hero near the front of the roof
     h = H.load(coll, tuple(hp), S.face(hp, cam0))
@@ -504,4 +777,4 @@ def build(shot, fps):
     for ob in set(bpy.data.objects) - before:    # everything of the roof lives in the site's frame
         if ob.parent is None and ob is not site:
             ob.parent = site
-    return dict(fill=0.35, exposure=0.0, samples=48, events=events)
+    return dict(fill=0.35, exposure=0.0, samples=48, events=events, fx=fx)
