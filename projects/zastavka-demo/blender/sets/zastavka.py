@@ -209,17 +209,34 @@ def _puffs(coll, rng):
             b.inputs['Emission Color'].default_value = lib.C(NEON)
             b.inputs['Emission Strength'].default_value = 0.25
             m.surface_render_method = 'BLENDED'
-            a = b.inputs['Alpha']
-            life = rng.uniform(0.9, 1.4)
+            nt = m.node_tree                     # soft edges: alpha falls off towards the rim (a puff, not a ball)
+            lw = nt.nodes.new('ShaderNodeLayerWeight')
+            lw.inputs['Blend'].default_value = 0.5
+            inv = nt.nodes.new('ShaderNodeMath')
+            inv.operation = 'SUBTRACT'
+            inv.inputs[0].default_value = 1.0
+            nt.links.new(lw.outputs['Facing'], inv.inputs[1])
+            sq = nt.nodes.new('ShaderNodeMath')
+            sq.operation = 'POWER'
+            sq.inputs[1].default_value = 3.0
+            nt.links.new(inv.outputs[0], sq.inputs[0])
+            val = nt.nodes.new('ShaderNodeValue')
+            mul = nt.nodes.new('ShaderNodeMath')
+            mul.operation = 'MULTIPLY'
+            nt.links.new(sq.outputs[0], mul.inputs[0])
+            nt.links.new(val.outputs[0], mul.inputs[1])
+            nt.links.new(mul.outputs[0], b.inputs['Alpha'])
+            a = val.outputs[0]
+            life = rng.uniform(1.0, 1.6)
             _key1(a, 'default_value', 1, 0.0, 'CONSTANT')
             _key1(a, 'default_value', F(t) - 1, 0.0, 'CONSTANT')
-            _key1(a, 'default_value', F(t), 0.5, 'SINE')
+            _key1(a, 'default_value', F(t) + 2, 0.32, 'SINE')
             _key1(a, 'default_value', F(t + life), 0.0, 'CONSTANT')
             p0 = V((x + rng.uniform(-0.4, 0.4), y - rng.uniform(0.0, 0.3), z + rng.uniform(0.0, 0.2)))
-            ob = lib.sphere(0.22, tuple(p0), m, 16, 8, name='Steam', coll=coll)
+            ob = lib.sphere(0.32, tuple(p0), m, 24, 12, name='Steam', coll=coll)
             ob.visible_shadow = False
-            _key1(ob, 'scale', 1, (0.3, 0.3, 0.3), 'CONSTANT')
-            _key1(ob, 'scale', F(t), (0.3, 0.3, 0.3), 'SINE')
+            _key1(ob, 'scale', 1, (0.4, 0.4, 0.4), 'CONSTANT')
+            _key1(ob, 'scale', F(t), (0.4, 0.4, 0.4), 'SINE')
             k = rng.uniform(1.6, 2.4)
             _key1(ob, 'scale', F(t + life), (k, k * 0.8, k), 'CONSTANT')
             _key1(ob, 'location', F(t), tuple(p0), 'SINE')
@@ -722,7 +739,7 @@ def build(shot, fps):
     x0, x1 = -total / 2 - 1.5, total / 2 + 1.5
     for m in list(NEON_MATS):
         _glint(m, ref, x0, x1, 22.0)
-    for nm, k in (('LetterBody', 5.0), ('SignBronze', 9.0), ('LogoDisc', 3.0), ('SignPanel', 0.6)):
+    for nm, k in (('LetterBody', 5.0), ('SignBronze', 9.0), ('LogoDisc', 1.1), ('SignPanel', 0.6)):
         if nm in bpy.data.materials:
             _glint(bpy.data.materials[nm], ref, x0, x1, k)
     for m in NEON_MATS:                          # the final flare of every tube
