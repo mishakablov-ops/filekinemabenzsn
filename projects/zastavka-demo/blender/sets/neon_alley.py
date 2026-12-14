@@ -34,6 +34,9 @@ class Mats:
                     enumerate((('#FFB070', 0.9), ('#8FB0F0', 0.7), ('#E07AC0', 0.8), ('#FFD9A0', 1.2),
                               ('#7FE0D0', 0.6), ('#FF8A60', 0.7)))]
         self.blind = lib.mat('Blind', '#1A1B20', rough=0.7)
+        self.lit_club = [_em(f'ClubWin{i}', c, st) for i, (c, st) in          # the facade right above the sign
+                         enumerate((('#FFB070', 0.28), ('#8FB0F0', 0.22), ('#7FE0D0', 0.2), ('#FF8A60', 0.24)))]
+        self.curtain = lib.mat('Curtain', '#3A2230', rough=0.9, emit='#FF9A70', emit_strength=0.08)
         self.lit_up = [_em(f'AlleyWinUp{i}', c, st) for i, (c, st) in        # upper floors: dimmer than shopfronts
                        enumerate((('#FFB070', 0.5), ('#8FB0F0', 0.4), ('#E07AC0', 0.45), ('#FFD9A0', 0.65),
                                   ('#7FE0D0', 0.35), ('#FF8A60', 0.4)))]
@@ -238,11 +241,21 @@ def club(B, M, coll, font, rng, lights):
         z = 8.0 + k * 3.1
         for x in (-4.2, -1.4, 1.4, 4.2):
             lit = rng.random() < 0.55
-            B.box((1.6, 0.04, 1.6), (x, -0.07, z), rng.choice(M.lit_up[:2] + M.lit_up[4:]) if lit else M.glass)
-            if lit:                                                                  # half-drawn blinds
+            B.box((1.6, 0.04, 1.6), (x, -0.05, z), rng.choice(M.lit_club) if lit else M.glass)
+            r2 = random.Random(int(x * 100 + z * 7))                                     # own rng: the sign keeps its timing
+            for dx, dz, w_, h_ in ((0, 0.82, 1.76, 0.1), (-0.84, 0, 0.1, 1.74), (0.84, 0, 0.1, 1.74),
+                                   (0, 0.25, 1.6, 0.06), (0, 0, 0.06, 1.6)):              # frame, transom and mullion
+                B.box((w_, 0.1, h_), (x + dx, -0.1, z + dz), M.frame)
+            if lit:                                                                  # half-drawn blinds or curtains
                 drop = rng.uniform(0.3, 1.1)
-                for j in range(int(drop / 0.11)):
-                    B.box((1.6, 0.03, 0.06), (x, -0.1, z + 0.78 - j * 0.11), M.blind)
+                if r2.random() < 0.5:
+                    for j in range(int(drop / 0.11)):
+                        B.box((1.6, 0.03, 0.06), (x, -0.08, z + 0.78 - j * 0.11), M.blind)
+                else:
+                    for sx in (-1, 1):
+                        B.box((r2.uniform(0.3, 0.45), 0.03, 1.56), (x + sx * 0.6, -0.08, z), M.curtain)
+                if r2.random() < 0.4:                                                # a plant on the sill
+                    B.box((0.22, 0.2, 0.18), (x + r2.uniform(-0.5, 0.5), -0.12, z - 0.7), M.frame)
             B.box((1.76, 0.12, 0.08), (x, -0.08, z - 0.84), M.frame)
             if rng.random() < 0.35:
                 ac_unit(B, M, None, x + 0.4, z - 1.2)
