@@ -844,3 +844,30 @@ def table_still_life(coll, at, rng):
     stem = lib.mat('Stem', '#3E6B35', rough=0.6)
     lib.cyl(0.003, 0.16, (x - 0.02, y + 0.2, 0.83), stem, verts=6, name='Stem', coll=coll, origin='bottom')
     lib.sphere(0.03, (x - 0.02, y + 0.2, 0.995), lib.mat('Rose', '#C8213A', rough=0.5), 14, 8, name='Rose', coll=coll)
+
+
+def scene(coll, rng, font, shot, fps):
+    """Set API for zastavka._build_set (see there)."""
+    dur = shot['dur']
+    sitters, _ = build_town(coll, rng, font, None)
+    people(coll, random.Random(23), sitters, dur, fps)
+    fg = (7.78, -5.78)                           # the table in front of the lens
+    table_still_life(coll, fg, rng)
+    cup = V((fg[0] + 0.05, fg[1] - 0.05, 0.82))
+
+    def cam(zc):
+        P = [(0.0, V((8.6, -6.3, 1.0))), (2.8, V((7.0, -7.6, 2.6))), (4.8, V((3.0, -10.3, zc - 0.8))),
+             (6.0, V((0.0, -9.3, zc))), (dur, V((0.0, -8.9, zc)))]
+        T = [(0.0, V((-3.1, -3.8, 3.0))), (1.3, V((-1.8, -2.6, 4.2))), (2.8, V((-0.8, -1.0, 5.2))),
+             (4.8, V((0.2, 0.0, zc - 0.1))), (6.0, V((0.0, 0.0, zc))), (dur, V((0.0, 0.0, zc)))]
+        L = [(0.0, V((20.0, 0, 0))), (1.0, V((20.0, 0, 0))), (2.8, V((30.0, 0, 0))), (4.8, V((30.0, 0, 0))),
+             (6.0, V((34.0, 0, 0))), (dur, V((34.0, 0, 0)))]
+        return P, T, L
+
+    def focus(zc):                               # rack focus: the cup, then the sign
+        sp = V((0.0, -0.45, zc))
+        return [(0.0, cup), (0.4, cup), (1.05, sp), (dur, sp)]
+
+    return dict(scale=0.6, zb=GF + 1.0, y_face=-0.45, mount='wall', cam=cam, focus=focus,
+                fstop=((0.0, 1.4), (0.4, 1.4), (1.1, 2.8), (4.8, 2.8), (6.0, 2.0)), glow=0.12, bloom=(0.3, 1.1, 6),
+                fill=0.12, exposure=0.5)

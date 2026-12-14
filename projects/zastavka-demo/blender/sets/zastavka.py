@@ -1140,43 +1140,47 @@ def _hermite(keys, t):
     return a * h00 + tan(i) * (h10 * h) + b * h01 + tan(i + 1) * (h11 * h)
 
 
-def _build_borgo(shot, fps):
-    """14.12.2026, mike: «кухню сделай в европейском городке по типу Испании или Италии». Площадь с кафе в синий час,
-    улочка к колокольне на закате. Камера: чашка эспрессо на столике крупно → перевод фокуса на тёмную вывеску →
-    буквы падают с паром → камера поднимается и встаёт прямо перед вывеской (блик, вспышка)."""
-    import borgo as BG
+SETS = dict(borgo='borgo', alley='neon_alley', service='autoservis', coast='primorye')
+
+
+def _smooth_keys(keys, t):
+    """Piecewise smoothstep between (t, Vector) keys: holds at each key (focus pulls)."""
+    if t <= keys[0][0]:
+        return keys[0][1]
+    for (ta, a), (tb, b) in zip(keys, keys[1:]):
+        if ta <= t <= tb:
+            u = (t - ta) / max(1e-6, tb - ta)
+            return a.lerp(b, u * u * (3 - 2 * u))
+    return keys[-1][1]
+
+
+def _build_set(shot, fps, modname):
+    """14.12.2026: own place per theme, built by sets/<modname>.py: scene(coll, rng, font, shot, fps) -> cfg with the
+    sign mount (scale, zb, y_face, mount, z_floor, root, rz), the camera (cam(zc) -> P, T, LENS keys), the focus keys
+    (focus(zc)), the f-stops and the look (glow, bloom, fill, exposure). The sign itself is _sign_block, as on the roof."""
+    import importlib
+    mod = importlib.import_module(modname)
     dur = shot['dur']
     rng = random.Random(61)
     _brand(shot)
-    coll = lib.collection('Borgo')
-    sitters, _ = BG.build_town(coll, rng, FONT_TAG, None)
-    BG.people(coll, random.Random(23), sitters, dur, fps)
-    fg = (7.78, -5.78)                           # the table in front of the lens
-    BG.table_still_life(coll, fg, rng)
-    s = 0.6
-    zb_w = BG.GF + 1.0
+    coll = lib.collection('Set')
+    cfg = mod.scene(coll, rng, FONT_TAG, shot, fps)
+    s = cfg.get('scale', 0.6)
     pre = set(bpy.data.objects)
-    root = lib.empty('SignRoot', (0, 0, 0))
+    root = lib.empty('SignRoot', cfg.get('root', (0, 0, 0)), (0, 0, cfg.get('rz', 0.0)))
     root.scale = (s, s, s)
-    sign_r = _sign_block(shot, rng, 0.0, -0.45 / s, zb_w / s, 'wall')
+    sign_r = _sign_block(shot, rng, cfg.get('z_floor', 0.0) / s, cfg.get('y_face', -0.45) / s, cfg['zb'] / s,
+                         cfg.get('mount', 'wall'))
     for ob in set(bpy.data.objects) - pre:
         if ob.parent is None and ob is not root:
             ob.parent = root
-    zc = sign_r['zc'] * s
-    print(f'ZASTAVKA borgo sign centre z={zc:.2f} width={sign_r["total"] * s:.2f}', flush=True)
-    P = [(0.0, V((8.6, -6.3, 1.0))), (2.8, V((7.0, -7.6, 2.6))), (4.8, V((3.0, -10.3, zc - 0.8))),
-         (6.0, V((0.0, -9.3, zc))), (dur, V((0.0, -8.9, zc)))]
-    T = [(0.0, V((-3.1, -3.8, 3.0))), (1.3, V((-1.8, -2.6, 4.2))), (2.8, V((-0.8, -1.0, 5.2))),
-         (4.8, V((0.2, 0.0, zc - 0.1))),
-         (6.0, V((0.0, 0.0, zc))), (dur, V((0.0, 0.0, zc)))]
-    LENS = [(0.0, V((20.0, 0, 0))), (1.0, V((20.0, 0, 0))), (2.8, V((30.0, 0, 0))), (4.8, V((30.0, 0, 0))),
-            (6.0, V((34.0, 0, 0))),
-            (dur, V((34.0, 0, 0)))]
-    cup = V((fg[0] + 0.05, fg[1] - 0.05, 0.82))
-    sign_pt = V((0.0, -0.45, zc))
-    cam = lib.camera(tuple(P[0][1]), tuple(T[0][1]), 20.0)
-    cam.data.clip_start = 0.03
-    cam.data.clip_end = 400.0
+    zc = cfg.get('root', (0, 0, 0))[2] + sign_r['zc'] * s
+    print(f'ZASTAVKA {modname} sign centre z={zc:.2f} width={sign_r["total"] * s:.2f}', flush=True)
+    P, T, LENS = cfg['cam'](zc)
+    FOC = cfg['focus'](zc)
+    cam = lib.camera(tuple(P[0][1]), tuple(T[0][1]), LENS[0][1].x)
+    cam.data.clip_start = cfg.get('clip_start', 0.03)
+    cam.data.clip_end = cfg.get('clip_end', 400.0)
     d = cam.data.dof
     d.use_dof = True
     sc = bpy.context.scene
@@ -1199,28 +1203,30 @@ def _build_borgo(shot, fps):
         cam.keyframe_insert('rotation_euler', frame=f)
         cam.data.lens = _hermite(LENS, t).x
         cam.data.keyframe_insert('lens', frame=f)
-        u = min(1.0, max(0.0, (t - 0.4) / 0.65))
-        u = u * u * (3 - 2 * u)                  # rack focus: the cup, then the sign
-        fp = cup.lerp(sign_pt, u)
+        fp = _smooth_keys(FOC, t)
         d.focus_distance = max(0.2, (fp - c).dot((g - c).normalized()))
         d.keyframe_insert('focus_distance', frame=f)
-    for t, fs in ((0.0, 1.4), (0.4, 1.4), (1.1, 2.8), (4.8, 2.8), (6.0, 2.0)):
+    for t, fs in cfg.get('fstop', ((0.0, 2.8),)):
         d.aperture_fstop = fs
         d.keyframe_insert('aperture_fstop', frame=F(t))
-    glow = bpy.data.objects.get('SignGlow')      # 0.6 scale puts the glow close to the wall: tone it down
-    if glow and glow.data.animation_data and glow.data.animation_data.action:
+    k = cfg.get('glow', 1.0)
+    glow = bpy.data.objects.get('SignGlow')      # a wall-mounted sign at 0.6 scale sits close to the wall: tone it down
+    if k != 1.0 and glow and glow.data.animation_data and glow.data.animation_data.action:
         for fc in glow.data.animation_data.action.fcurves:
             for kp in fc.keyframe_points:
-                kp.co.y *= 0.12
-                kp.handle_left.y *= 0.12
-                kp.handle_right.y *= 0.12
-    lib.bloom(0.3, 1.1, 6)
-    return dict(fill=0.12, exposure=0.5, samples=48, events=sign_r['events'], fx=sign_r['fx'])
+                kp.co.y *= k
+                kp.handle_left.y *= k
+                kp.handle_right.y *= k
+    lib.bloom(*cfg.get('bloom', (0.3, 1.1, 6)))
+    if cfg.get('after'):
+        cfg['after'](sign_r)
+    return dict(fill=cfg.get('fill', 0.12), exposure=cfg.get('exposure', 0.5), samples=48, events=sign_r['events'],
+                fx=sign_r['fx'])
 
 
 def build(shot, fps):
-    if shot.get('place') == 'borgo':
-        return _build_borgo(shot, fps)
+    if shot.get('place') in SETS:                # 14.12.2026: own sets (kitchen: Italian town, games: neon alley …)
+        return _build_set(shot, fps, SETS[shot['place']])
     if shot.get('place', 'roof') != 'roof':
         return _build_street(shot, fps)
     dur = shot['dur']
