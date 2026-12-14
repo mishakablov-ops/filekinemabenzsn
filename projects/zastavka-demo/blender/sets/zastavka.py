@@ -596,58 +596,24 @@ def _roof_life(coll, rng, iron, edge):
             coll=coll, origin='bottom')
 
 
-def build(shot, fps):
-    dur = shot['dur']
-    rng = random.Random(61)
-    _brand(shot)
-    o, f, bld, lm = _site(shot.get('site_seed', 'zastavka'))
-    a = math.atan2(-f.x, f.y)                    # local +y = f (towards the towers)
-    M = Matrix.Translation(o) @ Matrix.Rotation(a, 4, 'Z')
-    print(f'ZASTAVKA roof h={bld["h"]:.0f} at ({o.x:.0f}, {o.y:.0f}) towards ({lm[0]:.0f}, {lm[1]:.0f}) {lm[2]:.0f} m',
-          flush=True)
+def _catwalk(sign, steel, total, y_sign, zlow):
+    grate = lib.mat('Catwalk', '#2E3034', rough=0.6, metal=0.6)
+    lib.box((total + 0.4, 0.7, 0.05), (0.0, y_sign + 0.1, zlow - 0.35), grate, bevel=0.005, name='Catwalk', coll=sign)
+    for k in range(int((total + 0.4) / 1.2) + 1):
+        xx = -total / 2 - 0.2 + k * 1.2
+        lib.cyl(0.015, 0.9, (xx, y_sign - 0.22, zlow - 0.33), steel, verts=6, name='CatwalkPost', coll=sign,
+                origin='bottom')
+    lib.box((total + 0.4, 0.03, 0.03), (0.0, y_sign - 0.22, zlow + 0.55), steel, bevel=0, name='CatwalkRail', coll=sign)
+    for x in (-total / 2 + 0.5, total / 2 - 0.5):          # small spot lamps under the catwalk wash the panel
+        lib.cyl(0.07, 0.18, (x, y_sign - 0.5, zlow - 0.3), steel, rot=(0.7, 0, 0), verts=12, name='SignSpot', coll=sign)
 
-    # ------------------------------------------------------------------ camera (local): close on him -> back and up
-    hp = V((0.9, 2.4, 0.0))
-    cam0 = V((2.7, 0.75, 1.05))
-    sc_ = V((0.0, 10.4, 3.85))                   # middle of the sign
-    t0 = hp + V((-0.2, 0.6, 1.3))
-    shots = [(0.0, cam0, t0),
-             (2.5, V((3.3, -1.5, 1.55)), V((0.0, 10.4, 3.3))),          # up from his face to the sign as it lights
-             (4.3, V((2.4, -0.9, 1.5)), V((0.4, 8.0, 2.6))),           # he waves in front of it
-             (6.0, V((0.0, -6.0, 3.85)), sc_),                         # the logo fills the frame (40 mm), held
-             (dur, V((0.0, -5.6, 3.85)), sc_)]
-    keys = [(t, M @ c, M @ g) for t, c, g in shots]
-    S.city(shot, fps, cam=M @ cam0, target=M @ t0, lens=26, preset=shot.get('preset', 'dusk'), cam_keys=keys,
-           detail_r=0.0, walkers=False)
-    cam = bpy.context.scene.camera or next(ob for ob in bpy.data.objects if ob.type == 'CAMERA')
-    cam.data.clip_start = 0.05
-    d = cam.data.dof                             # the city goes soft, the hero and then the logo stay sharp
-    d.use_dof = True
-    for t, fs in ((0.0, 0.7), (4.3, 0.7), (5.6, 0.25)):     # very shallow on the logo: the towers melt into bokeh
-        d.aperture_fstop = fs
-        d.keyframe_insert('aperture_fstop', frame=F(t))
-    for t, lens in ((0.0, 26.0), (4.3, 26.0), (6.0, 40.0)):    # longer lens on the logo: the city compresses and goes soft
-        cam.data.lens = lens
-        cam.data.keyframe_insert('lens', frame=F(t))
-    for t, c, g in shots:
-        foc = (hp + V((0, 0, 1.2)) - c).length if t < 4.5 else (sc_ - c).length
-        d.focus_distance = foc
-        d.keyframe_insert('focus_distance', frame=F(t))
 
-    before = set(bpy.data.objects)
-    site = lib.empty('Site', tuple(o), (0, 0, a))
-    coll = lib.collection('Roof')
-    _roof_props(coll, rng)
-    z = 0.03
-
-    # ------------------------------------------------------------------ the sign: medallion + lockup on a backer panel
-    # Как делают вывески-логотипы: знак слева, имя крупно с разрядкой, под ним мелкий дескриптор другим шрифтом,
-    # всё на тёмной подложке с тонкой бронзовой рамкой (рамка повторяет золото гравюры), лампы-«маркиза» по кругу.
+def _sign_block(shot, rng, z, y_sign, zb, mount='roof'):
+    """The sign: medallion + lockup on a backer panel, its animation, glow and cues. z = the floor under it (legs),
+    y_sign = its face plane, zb = the letters' baseline area; mount roof (legs + catwalk), wall (brackets), pole."""
     sign = lib.collection('Sign')
     size, r = 1.55, 1.35
     gap = 0.7
-    y_sign = 10.4
-    zb = z + 2.9                                # above the exit hut and the aerials
     zc = zb + size * 0.5                        # the medallion centre: the lockup is centred on it
     probe, w_txt, _ = _letters(sign, 0.0, y_sign, zb, size, 99.0, 0.0, rng)       # measure once
     max_w = (shot.get('brand') or {}).get('max_w', 9.8)
@@ -710,7 +676,20 @@ def build(shot, fps):
                     name='SignBolt', coll=sign)
     steel = lib.mat('SignSteel', '#3A3D42', rough=0.45, metal=0.7)
     zlow = min(pz - ph / 2, zc - r - 0.42)
-    for x in (xl + 0.6, xl + 2 * r + gap * 0.5, -xl - 0.6):
+    if mount == 'wall':                          # 14.12: on a facade: brackets into the wall, no legs, no catwalk
+        for x in (xl + r, xl + 2 * r + gap * 0.5, px - pw / 4, px + pw / 4, px + pw / 2 - 0.3):
+            for zz in (pz - ph / 2 + 0.35, pz + ph / 2 - 0.35):
+                L_ = -y_sign - 0.2
+                lib.box((0.12, L_, 0.12), (x, y_sign + 0.2 + L_ / 2, zz), steel, bevel=0.01, name='SignBracket',
+                        coll=sign)
+    legs = () if mount == 'wall' else (xl + 0.6, xl + 2 * r + gap * 0.5, -xl - 0.6)
+    for x in legs:
+        if mount == 'pole':                      # a billboard: thick round poles on concrete footings
+            lib.cyl(0.22, zlow - z + 0.3, (x, y_sign + 0.45, z), steel, verts=20, name='SignPole', coll=sign,
+                    origin='bottom')
+            lib.box((0.9, 0.9, 0.35), (x, y_sign + 0.45, z), lib.mat('Footing', '#8D8A84', rough=0.9, bump=0.2),
+                    bevel=0.03, name='SignFooting', coll=sign, origin='bottom')
+            continue
         lib.box((0.12, 0.12, zlow - z + 0.3), (x, y_sign + 0.4, z), steel, bevel=0.01, name='SignLeg', coll=sign,
                 origin='bottom')
         lib.box((0.1, 1.6, 0.1), (x, y_sign + 1.05, z + 1.2), steel, rot=(0.9, 0, 0), bevel=0.01, name='SignBrace',
@@ -718,15 +697,8 @@ def build(shot, fps):
     for zz in (pz - ph / 2 + 0.3, pz + ph / 2 - 0.3):
         lib.box((total + 0.6, 0.1, 0.1), (0.0, y_sign + 0.4, zz), steel, bevel=0.01, name='SignRail', coll=sign)
     # catwalk under the sign, like on real roof signs (the electrician walks it to change the bulbs)
-    grate = lib.mat('Catwalk', '#2E3034', rough=0.6, metal=0.6)
-    lib.box((total + 0.4, 0.7, 0.05), (0.0, y_sign + 0.1, zlow - 0.35), grate, bevel=0.005, name='Catwalk', coll=sign)
-    for k in range(int((total + 0.4) / 1.2) + 1):
-        xx = -total / 2 - 0.2 + k * 1.2
-        lib.cyl(0.015, 0.9, (xx, y_sign - 0.22, zlow - 0.33), steel, verts=6, name='CatwalkPost', coll=sign,
-                origin='bottom')
-    lib.box((total + 0.4, 0.03, 0.03), (0.0, y_sign - 0.22, zlow + 0.55), steel, bevel=0, name='CatwalkRail', coll=sign)
-    for x in (-total / 2 + 0.5, total / 2 - 0.5):          # small spot lamps under the catwalk wash the panel
-        lib.cyl(0.07, 0.18, (x, y_sign - 0.5, zlow - 0.3), steel, rot=(0.7, 0, 0), verts=12, name='SignSpot', coll=sign)
+    if mount != 'wall':
+        _catwalk(sign, steel, total, y_sign, zlow)
     # 14.12: neon lines run out of the medallion along the top and the bottom of the panel and meet on the right
     t_tr = times[-1][1] + 0.1
     xa, xr = px - pw / 2 + 0.05, px + pw / 2 + 0.13
@@ -767,6 +739,536 @@ def build(shot, fps):
     fx = dict(style=STYLE, land=[round(t, 3) for t, _ in times[:-1]], sparks=[round(t, 3) for t, *_ in SPARKS],
               steam=[round(t, 3) for t, *_ in PUFFS], flaps=FLAPS, trace=round(t_tr, 3), sweep=list(T_SWEEP),
               pulse=T_PULSE)
+
+    return dict(events=events, fx=fx, total=total, zc=zc, zlow=zlow, pw=pw, ph=ph, px=px, pz=pz)
+
+
+# ============================================================================ 14.12.2026: own location per theme
+# mike: «не обязательно все на крыше дома, сам делай локации… под каждую тематику свою локацию; только для нашей
+# вывески — крыша и ГГ». cafe: над кафе на тихой улице Боро · garage: над воротами автосервиса · arcade: вход в
+# игровой клуб на ночном проспекте · billboard: щит на столбах у парка. Без героя; люди и машины города живут вокруг.
+PLACES = {
+    'cafe': dict(kinds=('street',), main=False, h=(8, 32), scale=0.6, mount='wall', lift=1.25, preset='dusk',
+                 cam=[(0.0, (-6.5, -1.0, 1.6), (0.0, 0.0, -1.6)), (3.0, (-2.6, -0.8, 2.1), (0.0, 0.0, -0.8)),
+                      (5.2, (0.6, -10.5, 2.8), (0.0, 0.0, 0.0)), (6.2, (0.0, -9.2, 0.0), (0.0, 0.0, 0.0)),
+                      (7.0, (0.0, -8.8, 0.0), (0.0, 0.0, 0.0))],
+                 lens=((0.0, 24.0), (4.6, 26.0), (6.2, 38.0))),
+    'garage': dict(kinds=('street',), main=True, h=(7, 40), scale=0.58, mount='wall', lift=1.0, preset='night',
+                   cam=[(0.0, (9.0, -1.0, 0.55), (1.0, 0.0, -2.2)), (3.2, (3.5, -0.9, 0.9), (0.3, 0.0, -1.2)),
+                        (5.3, (0.5, -10.8, 1.6), (0.0, 0.0, -0.2)), (6.2, (0.0, -9.4, -0.3), (0.0, 0.0, 0.0)),
+                        (7.0, (0.0, -9.0, -0.3), (0.0, 0.0, 0.0))],
+                   lens=((0.0, 22.0), (4.6, 26.0), (6.2, 38.0))),
+    'arcade': dict(kinds=('avenue',), main=True, h=(25, 400), scale=0.66, mount='wall', lift=1.4, preset='night',
+                   cam=[(0.0, (0.0, -1.0, 9.5), (0.0, 0.0, -3.0)), (3.0, (-1.2, -0.9, 4.0), (0.0, 0.0, -1.2)),
+                        (5.2, (0.6, -11.0, 1.2), (0.0, 0.0, 0.0)), (6.2, (0.0, -9.8, -0.2), (0.0, 0.0, 0.0)),
+                        (7.0, (0.0, -9.4, -0.2), (0.0, 0.0, 0.0))],
+                   lens=((0.0, 24.0), (4.6, 26.0), (6.2, 38.0))),
+    'billboard': dict(kinds=('street', 'avenue'), park=True, scale=1.0, mount='pole', lift=0.0, preset='golden',
+                      cam=[(0.0, (-5.0, -0.85, 1.2), (-0.5, 0.0, -2.5)), (3.0, (-2.0, -0.8, 2.5), (0.0, 0.0, -1.2)),
+                           (5.2, (0.4, -15.0, 0.6), (0.0, 0.0, 0.0)), (6.2, (0.0, -13.6, -0.6), (0.0, 0.0, 0.0)),
+                           (7.0, (0.0, -13.0, -0.6), (0.0, 0.0, 0.0))],
+                      lens=((0.0, 24.0), (4.6, 26.0), (6.2, 38.0))),
+}
+
+
+def _march(r, u, side, start, n=120, step=0.25):
+    """From the road (v = side*start) outwards: (v, building) of the first wall, or (None, None)."""
+    import metro_spots as MS
+    for k in range(n):
+        v = side * (start + k * step)
+        x, y, _, _ = MS.along(r, u, v)
+        b = MS.building_at(x, y)
+        if b is not None:
+            return v, b
+    return None, None
+
+
+def _street_site(P, seed):
+    """A straight piece of facade on a road of the wanted kind (or a park edge for the billboard). Returns the foot of
+    the sign O (ground, on the facade line), the direction f from the street into it, the depth across the street
+    to the opposite wall (room for the camera) and the building (or None)."""
+    import metro_spots as MS
+    import metro_plan as MP
+    rng = random.Random(seed)
+    rs = [r for r in MS.plan()['roads'] if r['kind'] in P['kinds']]
+    if P.get('main') is not None:
+        rs = [r for r in rs if ((r['a'][1] + r['b'][1]) / 2 > 0) == P['main']] or rs
+    for _ in range(3000):
+        r = rng.choice(rs)
+        _, _, (ux, uy), L = MS.along(r, 0, 0)
+        if L < 120:
+            continue
+        u = rng.uniform(50, L - 50)
+        if any(abs(u - c) < h + 20 for c, h in MS.crossings(r)):
+            continue
+        side = rng.choice((-1, 1))
+        n = V((-uy * side, ux * side, 0))                # from the road towards this side
+        kerb = r['road'] / 2
+        if P.get('park'):
+            v = side * (kerb + r['walk'] + 7.0)
+            x, y, _, _ = MS.along(r, u, v)
+            ok = all(MP.in_park(*MS.along(r, u + du, side * (kerb + r['walk'] + dv))[:2]) and
+                     MS.building_at(*MS.along(r, u + du, side * (kerb + r['walk'] + dv))[:2], 2.0) is None
+                     for du in (-9, -4, 0, 4, 9) for dv in (2, 7, 14))
+            if not ok:
+                continue
+            vo, bo = _march(r, u, -side, kerb, 160)
+            depth = (abs(v) + abs(vo)) if vo is not None else 40.0
+            return V((x, y, 0)), n, depth, None
+        v, b = _march(r, u, side, kerb)
+        if b is None or not P['h'][0] < b['h'] < P['h'][1]:
+            continue
+        flat = True
+        for du in (-7, -3.5, 3.5, 7):
+            vv, bb = _march(r, u + du, side, kerb)
+            if bb is not b or vv is None or abs(vv - v) > 0.3:
+                flat = False
+                break
+        if not flat:
+            continue
+        vo, bo = _march(r, u, -side, kerb)
+        depth = abs(v) + (abs(vo) if vo is not None else 30.0)
+        if depth < 17:
+            continue
+        x, y, _, _ = MS.along(r, u, v - side * 0.05)
+        return V((x, y, 0)), n, depth, b
+    raise SystemExit('no facade found for ' + str(P['kinds']))
+
+
+def _glass(name='ShopGlass'):
+    return lib.mat(name, '#20262B', rough=0.04, metal=0.0, spec=0.9)
+
+
+def _cafe_props(coll, rng, gf):
+    """Кафе: витрина в тёплом свете, дверь, полосатая маркиза, столики с чашками, меню-штендер, гирлянда, кашпо."""
+    frame = lib.mat('CafeFrame', '#2A2420', rough=0.5, metal=0.2)
+    warm, _ = lib.emission_mat('CafeInside', '#FFC27A', 2.2)
+    lib.box((9.4, 0.12, gf - 0.2), (0, -0.08, 0), frame, bevel=0.01, name='CafeFront', coll=coll, origin='bottom')
+    for x0, x1 in ((-4.4, -0.95), (0.95, 4.4)):
+        w = x1 - x0
+        lib.box((w, 0.02, gf - 1.4), ((x0 + x1) / 2, -0.16, 0.55), warm, bevel=0, name='CafeLight', coll=coll,
+                origin='bottom')
+        lib.box((w, 0.02, gf - 1.4), ((x0 + x1) / 2, -0.2, 0.55), _glass(), bevel=0, name='CafeGlass', coll=coll,
+                origin='bottom')
+        for k in range(3):                       # shelves and the counter seen through the glass
+            lib.box((w - 0.4, 0.04, 0.05), ((x0 + x1) / 2, -0.18, 1.4 + k * 0.55), frame, bevel=0, name='CafeShelf',
+                    coll=coll)
+        for k in range(int(w / 0.9)):           # pendant lamps inside
+            lib.sphere(0.09, (x0 + 0.5 + k * 0.9, -0.19, gf - 1.1), lib.emission_mat('CafeLamp', '#FFE1A8', 9.0)[0],
+                       10, 6, name='CafeLamp', coll=coll)
+        lib.box((w + 0.1, 0.16, 0.12), ((x0 + x1) / 2, -0.2, 0.5), frame, bevel=0.01, name='CafeSill', coll=coll)
+    lib.box((1.7, 0.02, 2.35), (0, -0.16, 0.05), warm, bevel=0, name='CafeDoorLight', coll=coll, origin='bottom')
+    lib.box((1.8, 0.1, 0.1), (0, -0.2, 2.45), frame, bevel=0.01, name='CafeDoorTop', coll=coll)
+    for x in (-0.9, 0.9):
+        lib.box((0.1, 0.1, 2.4), (x, -0.2, 0.05), frame, bevel=0.01, name='CafeDoorJamb', coll=coll, origin='bottom')
+    # awning: stripes sloping out from the wall
+    red = lib.mat('AwnRed', '#B8322B', rough=0.8)
+    cream = lib.mat('AwnCream', '#EFE3CC', rough=0.8)
+    ztop, out, drop = gf - 0.35, 1.7, 0.7
+    ang = math.atan2(drop, out)
+    nst = 18
+    for k in range(nst):
+        x = -4.5 + (k + 0.5) * 9.0 / nst
+        m = red if k % 2 == 0 else cream
+        lib.box((9.0 / nst, math.hypot(out, drop), 0.03), (x, -out / 2 - 0.15, ztop - drop / 2), m, rot=(-ang, 0, 0),
+                bevel=0, name='Awning', coll=coll)
+        lib.box((9.0 / nst, 0.03, 0.28), (x, -out - 0.15, ztop - drop - 0.12), m, bevel=0, name='AwningFlap', coll=coll)
+    # tables, chairs, cups
+    wood = lib.mat('BistroTop', '#3B2B22', rough=0.5)
+    iron = lib.mat('BistroIron', '#1C1C1E', rough=0.4, metal=0.8)
+    cup = lib.mat('Cup', '#F4F1EA', rough=0.3)
+    for x in (-3.3, -1.75, 1.75, 3.3):
+        y = -2.4 + rng.uniform(-0.15, 0.15)
+        lib.cyl(0.36, 0.04, (x, y, 0.74), wood, verts=24, name='BistroTop', coll=coll)
+        lib.cyl(0.03, 0.72, (x, y, 0.0), iron, verts=8, name='BistroLeg', coll=coll, origin='bottom')
+        lib.cyl(0.22, 0.03, (x, y, 0.0), iron, verts=16, name='BistroFoot', coll=coll, origin='bottom')
+        lib.cyl(0.045, 0.09, (x + 0.12, y, 0.76), cup, verts=12, name='Cup', coll=coll, origin='bottom')
+        for s_ in (-1, 1):
+            cx = x + s_ * 0.62
+            lib.box((0.42, 0.42, 0.04), (cx, y, 0.46), wood, bevel=0.01, name='ChairSeat', coll=coll)
+            lib.box((0.04, 0.42, 0.45), (cx + s_ * 0.2, y, 0.48), iron, bevel=0.005, name='ChairBack', coll=coll,
+                    origin='bottom')
+            for dx in (-0.18, 0.18):
+                for dy in (-0.18, 0.18):
+                    lib.cyl(0.015, 0.45, (cx + dx, y + dy, 0.0), iron, verts=6, name='ChairLeg', coll=coll,
+                            origin='bottom')
+    board = lib.mat('ChalkBoard', '#1D2321', rough=0.9)
+    for s_ in (-1, 1):                          # A-frame menu
+        lib.box((0.6, 0.03, 0.9), (0.0, -2.75 + s_ * 0.12, 0.45), board, rot=(s_ * 0.22, 0, 0), bevel=0.01,
+                name='MenuBoard', coll=coll)
+    chalk = lib.mat('Chalk', '#F2EFE6', rough=0.9)
+    lib.text_obj('МЕНЮ', size=0.14, loc=(0.0, -2.92, 0.72), rot=(math.pi / 2 - 0.22, 0, 0), mat_=chalk, extrude=0.002,
+                 name='MenuText', coll=coll)
+    lib.text_obj('кофе · выпечка', size=0.07, loc=(0.0, -2.9, 0.55), rot=(math.pi / 2 - 0.22, 0, 0), mat_=chalk,
+                 extrude=0.002, name='MenuText', coll=coll)
+    pot = lib.mat('Planter', '#5B4A3F', rough=0.8)
+    leaf = lib.mat('Leaves', '#3E6B35', rough=0.7, var=0.3)
+    for x in (-4.8, 4.8):
+        lib.box((0.6, 0.6, 0.55), (x, -0.6, 0), pot, bevel=0.02, name='Planter', coll=coll, origin='bottom')
+        for k in range(5):
+            lib.sphere(rng.uniform(0.18, 0.28), (x + rng.uniform(-0.2, 0.2), -0.6 + rng.uniform(-0.2, 0.2),
+                                                0.7 + rng.uniform(0, 0.35)), leaf, 10, 6, name='Bush', coll=coll)
+    bulb, _ = lib.emission_mat('Festoon', '#FFC685', 7.0)
+    wire = lib.mat('Wire', '#111111', rough=0.6)
+    a, b = V((-4.6, -1.95, gf - 1.15)), V((4.6, -1.95, gf - 1.15))
+    pts = _catenary(a, b, 0.35, 22)
+    for p in pts:
+        lib.sphere(0.04, tuple(p - V((0, 0, 0.06))), bulb, 8, 6, name='FestoonBulb', coll=coll)
+    for p, q in zip(pts, pts[1:]):
+        d = q - p
+        ob = lib.cyl(0.006, d.length, tuple((p + q) / 2), wire, verts=4, name='FestoonWire', coll=coll)
+        ob.rotation_mode = 'QUATERNION'
+        ob.rotation_quaternion = V((0, 0, 1)).rotation_difference(d.normalized())
+    lamp = lib.light('POINT', (0, -1.6, gf - 1.3), energy=180, color='#FFC27A', size=0.3, name='CafeWarm')
+    lamp.data.shadow_soft_size = 0.4
+
+
+def _garage_props(coll, rng, gf):
+    """Автосервис: двое ворот-роллет (одни подняты, внутри свет и подъёмник), машина на площадке, шины, бочки,
+    прожекторы, конусы, пятна масла."""
+    conc = lib.mat('GarConcrete', '#6E6A64', rough=0.9, bump=0.25, var=0.15)
+    slat = lib.mat('Shutter', '#8F969C', rough=0.45, metal=0.7)
+    inside, _ = lib.emission_mat('GarInside', '#FFE6BE', 1.6)
+    lib.box((11.0, 0.2, gf), (0, -0.1, 0), conc, bevel=0.02, name='GarFront', coll=coll, origin='bottom')
+    hw, hh = 4.0, 3.3
+    for i, xc in enumerate((-2.6, 2.6)):
+        lib.box((hw + 0.3, 0.3, 0.25), (xc, -0.3, hh + 0.05), conc, bevel=0.02, name='GarLintel', coll=coll)
+        lib.cyl(0.22, hw, (xc, -0.45, hh + 0.05), slat, rot=(0, math.pi / 2, 0), verts=16, name='ShutterBox', coll=coll)
+        if i == 0:                               # closed: corrugated slats + a big «77»
+            for k in range(int(hh / 0.1)):
+                lib.box((hw, 0.05 if k % 2 else 0.07, 0.1), (xc, -0.26, 0.05 + k * 0.1), slat, bevel=0, name='Slat',
+                        coll=coll, origin='bottom')
+            lib.text_obj('77', size=1.2, loc=(xc, -0.31, 1.1), rot=(math.pi / 2, 0, 0),
+                         mat_=lib.mat('Paint77', '#F2F2EE', rough=0.6), extrude=0.005, name='Shutter77', coll=coll)
+        else:                                    # open: light inside, the lift posts, a tool board
+            lib.box((hw, 0.02, hh), (xc, -0.22, 0.0), inside, bevel=0, name='GarInside', coll=coll, origin='bottom')
+            for k in range(4):
+                lib.box((hw, 0.07, 0.1), (xc, -0.26, hh - 0.4 + k * 0.1), slat, bevel=0, name='Slat', coll=coll,
+                        origin='bottom')
+            red = lib.mat('LiftRed', '#B3261E', rough=0.4, metal=0.4)
+            for dx in (-1.5, 1.5):
+                lib.box((0.25, 0.25, 2.8), (xc + dx, -0.4, 0.0), red, bevel=0.01, name='LiftPost', coll=coll,
+                        origin='bottom')
+            lib.box((2.0, 0.03, 1.1), (xc, -0.25, 1.4), lib.mat('ToolBoard', '#2C3138', rough=0.7), bevel=0,
+                    name='ToolBoard', coll=coll, origin='bottom')
+    car = lib.car((2.6, -3.6, 0.0), -math.pi / 2, color='#C8202A', coll=coll, kind='sedan', lights=True,
+                  rng=rng, name='GarCar')
+    tyre = lib.mat('Tyre', '#151414', rough=0.85)
+    for sx, n_ in ((-5.6, 4), (-4.9, 3), (5.6, 5)):
+        for k in range(n_):
+            bpy.ops.mesh.primitive_torus_add(major_radius=0.3, minor_radius=0.11, major_segments=24, minor_segments=8,
+                                             location=(sx, -0.8, 0.11 + k * 0.22))
+            t_ = bpy.context.active_object
+            t_.name = 'TyreStack'
+            t_.data.materials.append(tyre)
+            for c in t_.users_collection:
+                c.objects.unlink(t_)
+            coll.objects.link(t_)
+    for x, col in ((-5.3, '#2D5FA8'), (-4.7, '#B23B2A')):
+        lib.cyl(0.29, 0.88, (x, -2.0, 0.0), lib.mat('Barrel' + col, col, rough=0.5, metal=0.5), verts=20,
+                name='Barrel', coll=coll, origin='bottom')
+    cone = lib.mat('Cone', '#FF6A1A', rough=0.6)
+    for x in (-1.2, 5.0):
+        lib.cyl(0.16, 0.5, (x, -4.2, 0.0), cone, r2=0.02, verts=14, name='Cone', coll=coll, origin='bottom')
+    oil = lib.mat('Oil', '#0B0B0C', rough=0.05)
+    for k in range(5):
+        lib.cyl(rng.uniform(0.25, 0.6), 0.005, (rng.uniform(-4, 4), rng.uniform(-1.5, -5), 0.01), oil, verts=20,
+                name='OilStain', coll=coll)
+    head, _ = lib.emission_mat('FloodFace', '#EAF2FF', 30.0)
+    for x in (-5.2, 5.2):
+        lib.box((0.5, 0.3, 0.3), (x, -0.35, hh + 0.6), slat, bevel=0.02, name='Flood', coll=coll)
+        lib.box((0.42, 0.02, 0.22), (x, -0.51, hh + 0.6), head, bevel=0, name='FloodFace', coll=coll)
+        lib.light('SPOT', (x, -0.8, hh + 0.6), rot=(math.radians(35), 0, 0), energy=900, color='#EAF2FF', spot=70,
+                  blend=0.5, name='GarFlood')
+
+
+def _arcade_props(coll, rng, gf):
+    """Игровой клуб: светящийся вход, LED-лента по фасаду, афиши, автоматы в окне, лужи с отражениями."""
+    dark = lib.mat('ArcFront', '#121318', rough=0.4, metal=0.5)
+    lib.box((12.0, 0.14, gf), (0, -0.07, 0), dark, bevel=0.01, name='ArcFront', coll=coll, origin='bottom')
+    door, _ = lib.emission_mat('ArcDoor', '#7B3CFF', 3.0)
+    lib.box((2.4, 0.02, 2.7), (0, -0.16, 0.0), door, bevel=0, name='ArcDoor', coll=coll, origin='bottom')
+    cyan, _ = lib.emission_mat('ArcLed', '#36D6FF', 12.0)
+    pink, _ = lib.emission_mat('ArcLedPink', '#FF4FD8', 10.0)
+    for x in (-1.3, 1.3):
+        lib.box((0.05, 0.05, 2.8), (x, -0.18, 0.0), cyan, bevel=0, name='ArcLed', coll=coll, origin='bottom')
+    lib.box((2.65, 0.05, 0.05), (0, -0.18, 2.8), cyan, bevel=0, name='ArcLed', coll=coll)
+    lib.box((12.0, 0.05, 0.05), (0, -0.2, gf - 0.15), pink, bevel=0, name='ArcLedTop', coll=coll)
+    win, _ = lib.emission_mat('ArcWindow', '#1A2B6E', 1.2)
+    scr, _ = lib.emission_mat('ArcScreen', '#36D6FF', 4.0)
+    cab = lib.mat('Cabinet', '#22142E', rough=0.5)
+    for xc in (-3.9, 3.9):
+        lib.box((3.6, 0.02, 2.3), (xc, -0.16, 0.6), win, bevel=0, name='ArcWindow', coll=coll, origin='bottom')
+        lib.box((3.6, 0.02, 2.3), (xc, -0.2, 0.6), _glass('ArcGlass'), bevel=0, name='ArcGlass', coll=coll,
+                origin='bottom')
+        for k in range(3):                       # arcade cabinets lined up behind the glass
+            x = xc - 1.1 + k * 1.1
+            lib.box((0.7, 0.02, 1.7), (x, -0.17, 0.6), cab, bevel=0, name='Cabinet', coll=coll, origin='bottom')
+            lib.box((0.5, 0.02, 0.4), (x, -0.18, 1.55), scr if k != 1 else pink, bevel=0, name='CabScreen', coll=coll)
+    font = os.path.join(ASSETS, 'Audiowide-Regular.ttf')
+    for x, txt, m in ((-3.9, 'PC · PS5 · VR', cyan), (3.9, '24/7', pink)):
+        lib.text_obj(txt, size=0.34, loc=(x, -0.22, 3.15), rot=(math.pi / 2, 0, 0), mat_=m, font=font, extrude=0.01,
+                     name='ArcText', coll=coll)
+    wet = lib.mat('Puddle', '#0A0B0E', rough=0.02, spec=1.0)
+    for k in range(7):
+        lib.cyl(rng.uniform(0.5, 1.3), 0.004, (rng.uniform(-5, 5), rng.uniform(-1.0, -7.0), 0.012), wet, verts=24,
+                name='Puddle', coll=coll)
+    lib.light('AREA', (0, -1.2, 1.5), rot=(math.radians(80), 0, 0), energy=250, color='#7B3CFF', size=2.4,
+              name='ArcDoorGlow')
+
+
+def _billboard_props(coll, rng, gf):
+    """Щит у парка: лестница на столбе, скамейка и урна у подножия, кусты."""
+    steel = lib.mat('SignSteel', '#3A3D42', rough=0.45, metal=0.7)
+    for k in range(18):
+        lib.box((0.36, 0.03, 0.03), (-0.9, 0.62, 0.4 + k * 0.32), steel, bevel=0, name='LadderRung', coll=coll)
+    for dx in (-0.17, 0.17):
+        lib.box((0.03, 0.03, 6.0), (-0.9 + dx, 0.62, 0.3), steel, bevel=0, name='LadderRail', coll=coll,
+                origin='bottom')
+    wood = lib.mat('BenchWood', '#8A5A35', rough=0.6)
+    for k in range(3):
+        lib.box((1.8, 0.12, 0.04), (3.6, -1.6 + k * 0.14, 0.45), wood, bevel=0.01, name='BenchSlat', coll=coll)
+    for dx in (-0.8, 0.8):
+        lib.box((0.06, 0.4, 0.45), (3.6 + dx, -1.46, 0.0), steel, bevel=0.01, name='BenchLeg', coll=coll,
+                origin='bottom')
+    lib.cyl(0.22, 0.7, (5.0, -1.5, 0.0), lib.mat('Bin', '#2F4A3A', rough=0.6), verts=16, name='Bin', coll=coll,
+            origin='bottom')
+    leaf = lib.mat('Leaves', '#4F7A3A', rough=0.7, var=0.3)
+    for k in range(10):
+        lib.sphere(rng.uniform(0.35, 0.7), (rng.uniform(-6, 6), rng.uniform(0.5, 2.5), 0.3), leaf, 12, 8,
+                   name='Bush', coll=coll)
+
+
+PROPS = dict(cafe=_cafe_props, garage=_garage_props, arcade=_arcade_props, billboard=_billboard_props)
+
+
+def _build_street(shot, fps):
+    import metro_build as MB
+    place = shot['place']
+    P = PLACES[place]
+    dur = shot['dur']
+    rng = random.Random(61)
+    _brand(shot)
+    o, f, depth, bld = _street_site(P, shot.get('site_seed', place))
+    gf = max(4.2, min(6.0, MB.gf_of(bld) if bld else 6.0)) if bld else 6.5
+    a = math.atan2(-f.x, f.y)
+    M = Matrix.Translation(o + V((0, 0, 0.15))) @ Matrix.Rotation(a, 4, 'Z')
+    s = P['scale']
+    zb_w = gf + P['lift'] if P['mount'] == 'wall' else 5.2      # world height of the letters' base
+    size0 = 1.55
+    zc_w = zb_w + size0 * 0.5 * s                                # sign centre height (approx, before fitting)
+    back = min(depth - 2.0, 18.0)
+    keys = []
+    for t, c, g in P['cam']:
+        c = V(c)
+        if c.y > -2:                             # marks a «from the far side» key: y scaled into the street depth
+            c.y = -back * (-c.y if c.y < 0 else 1.0)
+        cz = c.z + zc_w if t >= 5.0 else c.z
+        keys.append((t, M @ V((c.x, c.y, cz)), M @ V((g[0], g[1], g[2] + zc_w))))
+    print(f'ZASTAVKA {place} facade at ({o.x:.0f}, {o.y:.0f}) depth={depth:.1f} gf={gf:.1f} '
+          f'h={bld["h"] if bld else 0:.0f}', flush=True)
+    zone = [((keys[0][1].x, keys[0][1].y), (keys[-1][1].x, keys[-1][1].y), 2.5),
+            (tuple((o - V((f.y, -f.x, 0)) * 6 - f * 2.5)[:2]), tuple((o + V((f.y, -f.x, 0)) * 6 - f * 2.5)[:2]), 3.5)]
+    S.city(shot, fps, cam=keys[0][1], target=keys[0][2], lens=P['lens'][0][1], preset=P['preset'], cam_keys=keys,
+           keep=zone, walkers=True, focus=(o.x, o.y))
+    cam = bpy.context.scene.camera or next(ob for ob in bpy.data.objects if ob.type == 'CAMERA')
+    cam.data.clip_start = 0.05
+    for t, lens in P['lens']:
+        cam.data.lens = lens
+        cam.data.keyframe_insert('lens', frame=F(t))
+    d = cam.data.dof
+    d.use_dof = True
+    sc_w = M @ V((0, -0.4, zc_w))
+    for t, fs in ((0.0, 2.0), (4.6, 2.0), (6.0, 0.9)):
+        d.aperture_fstop = fs
+        d.keyframe_insert('aperture_fstop', frame=F(t))
+    for t, c, g in keys:
+        d.focus_distance = max(1.0, (sc_w - c).length)
+        d.keyframe_insert('focus_distance', frame=F(t))
+    # the city's own shop signs, awnings and parked cars right at our sign / in front of the lens go
+    for ob in [ob for ob in bpy.data.objects if ob.name.startswith('MetroShopText')]:
+        if (ob.location - o).length < 14:
+            bpy.data.objects.remove(ob, do_unlink=True)
+    S.clear_mesh_near('MetroDetail', (o.x, o.y), 7.5, grow=1.0)
+    for k in range(0, 9, 2):
+        p_ = o - f * k
+        S.clear_mesh_near('MetroTrees', (p_.x, p_.y), 3.5)
+    S.clear_mesh_near('MetroParked', (o.x - f.x * 3, o.y - f.y * 3), 6.0)
+    S.clear_mesh_near('MetroParked', (keys[0][1].x, keys[0][1].y), 4.0)
+    gz = S.ground(o.x - f.x * 1.2, o.y - f.y * 1.2)
+    before = set(bpy.data.objects)
+    site = lib.empty('Site', (o.x, o.y, gz), (0, 0, a))
+    coll = lib.collection('Place')
+    PROPS[place](coll, rng, gf)
+    # the sign is built at its own scale under a root: y and z are divided by the scale
+    pre = set(bpy.data.objects)
+    root = lib.empty('SignRoot', (0, 0, 0))
+    root.scale = (s, s, s)
+    y_face = -0.45 if P['mount'] == 'wall' else 0.0
+    sign_r = _sign_block(shot, rng, 0.0, y_face / s, zb_w / s, P['mount'])
+    for ob in set(bpy.data.objects) - pre:
+        if ob.parent is None and ob is not root:
+            ob.parent = root
+    events, fx = sign_r['events'], sign_r['fx']
+    for ob in set(bpy.data.objects) - before:
+        if ob.parent is None and ob is not site:
+            ob.parent = site
+    return dict(fill=0.25, exposure=0.0, samples=48, events=events, fx=fx)
+
+
+def _hermite(keys, t):
+    """Smooth path through (t, value) keys without stopping at the inner keys (Catmull-Rom tangents in time)."""
+    if t <= keys[0][0]:
+        return keys[0][1]
+    if t >= keys[-1][0]:
+        return keys[-1][1]
+    n = len(keys)
+    for i in range(n - 1):
+        (ta, a), (tb, b) = keys[i], keys[i + 1]
+        if ta <= t <= tb:
+            break
+    h = tb - ta
+
+    def tan(j):
+        if j == 0:
+            return (keys[1][1] - keys[0][1]) * (0.35 / (keys[1][0] - keys[0][0]))
+        if j == n - 1:
+            return (keys[-1][1] - keys[-2][1]) * (0.0 / (keys[-1][0] - keys[-2][0]))
+        return (keys[j + 1][1] - keys[j - 1][1]) * (1.0 / (keys[j + 1][0] - keys[j - 1][0]))
+    u = (t - ta) / h
+    h00, h10, h01, h11 = 2 * u ** 3 - 3 * u ** 2 + 1, u ** 3 - 2 * u ** 2 + u, -2 * u ** 3 + 3 * u ** 2, u ** 3 - u ** 2
+    return a * h00 + tan(i) * (h10 * h) + b * h01 + tan(i + 1) * (h11 * h)
+
+
+def _build_borgo(shot, fps):
+    """14.12.2026, mike: «кухню сделай в европейском городке по типу Испании или Италии». Площадь с кафе в синий час,
+    улочка к колокольне на закате. Камера: чашка эспрессо на столике крупно → перевод фокуса на тёмную вывеску →
+    буквы падают с паром → камера поднимается и встаёт прямо перед вывеской (блик, вспышка)."""
+    import borgo as BG
+    dur = shot['dur']
+    rng = random.Random(61)
+    _brand(shot)
+    coll = lib.collection('Borgo')
+    sitters, _ = BG.build_town(coll, rng, FONT_TAG, None)
+    BG.people(coll, random.Random(23), sitters, dur, fps)
+    fg = (7.78, -5.78)                           # the table in front of the lens
+    BG.table_still_life(coll, fg, rng)
+    s = 0.6
+    zb_w = BG.GF + 1.0
+    pre = set(bpy.data.objects)
+    root = lib.empty('SignRoot', (0, 0, 0))
+    root.scale = (s, s, s)
+    sign_r = _sign_block(shot, rng, 0.0, -0.45 / s, zb_w / s, 'wall')
+    for ob in set(bpy.data.objects) - pre:
+        if ob.parent is None and ob is not root:
+            ob.parent = root
+    zc = sign_r['zc'] * s
+    print(f'ZASTAVKA borgo sign centre z={zc:.2f} width={sign_r["total"] * s:.2f}', flush=True)
+    P = [(0.0, V((8.6, -6.3, 1.0))), (2.8, V((7.9, -7.0, 1.5))), (4.8, V((3.0, -10.3, zc - 0.8))),
+         (6.0, V((0.0, -9.3, zc))), (dur, V((0.0, -8.9, zc)))]
+    T = [(0.0, V((-3.1, -3.8, 3.0))), (2.8, V((-1.4, -3.6, 3.4))), (4.8, V((0.2, 0.0, zc - 0.1))),
+         (6.0, V((0.0, 0.0, zc))), (dur, V((0.0, 0.0, zc)))]
+    LENS = [(0.0, V((20.0, 0, 0))), (2.8, V((21.0, 0, 0))), (4.8, V((27.0, 0, 0))), (6.0, V((38.0, 0, 0))),
+            (dur, V((38.0, 0, 0)))]
+    cup = V((fg[0] + 0.05, fg[1] - 0.05, 0.82))
+    sign_pt = V((0.0, -0.45, zc))
+    cam = lib.camera(tuple(P[0][1]), tuple(T[0][1]), 20.0)
+    cam.data.clip_start = 0.03
+    cam.data.clip_end = 400.0
+    d = cam.data.dof
+    d.use_dof = True
+    sc = bpy.context.scene
+    prev = None
+    for f in range(sc.frame_start, int(round(dur * fps)) + 1):
+        t = (f - 1) / fps
+        c = _hermite(P, t)
+        g = _hermite(T, t)
+        cam.location = c
+        lib.look_at(cam, g)
+        if prev is not None:
+            e = cam.rotation_euler
+            for i in range(3):
+                while e[i] - prev[i] > math.pi:
+                    e[i] -= 2 * math.pi
+                while e[i] - prev[i] < -math.pi:
+                    e[i] += 2 * math.pi
+        prev = cam.rotation_euler.copy()
+        cam.keyframe_insert('location', frame=f)
+        cam.keyframe_insert('rotation_euler', frame=f)
+        cam.data.lens = _hermite(LENS, t).x
+        cam.data.keyframe_insert('lens', frame=f)
+        u = min(1.0, max(0.0, (t - 0.4) / 0.65))
+        u = u * u * (3 - 2 * u)                  # rack focus: the cup, then the sign
+        fp = cup.lerp(sign_pt, u)
+        d.focus_distance = max(0.2, (fp - c).dot((g - c).normalized()))
+        d.keyframe_insert('focus_distance', frame=f)
+    for t, fs in ((0.0, 1.4), (0.4, 1.4), (1.1, 2.8), (4.8, 2.8), (6.0, 2.0)):
+        d.aperture_fstop = fs
+        d.keyframe_insert('aperture_fstop', frame=F(t))
+    glow = bpy.data.objects.get('SignGlow')      # 0.6 scale puts the glow close to the wall: tone it down
+    if glow and glow.data.animation_data and glow.data.animation_data.action:
+        for fc in glow.data.animation_data.action.fcurves:
+            for kp in fc.keyframe_points:
+                kp.co.y *= 0.4
+                kp.handle_left.y *= 0.4
+                kp.handle_right.y *= 0.4
+    lib.bloom(0.45, 1.0, 7)
+    return dict(fill=0.15, exposure=0.6, samples=48, events=sign_r['events'], fx=sign_r['fx'])
+
+
+def build(shot, fps):
+    if shot.get('place') == 'borgo':
+        return _build_borgo(shot, fps)
+    if shot.get('place', 'roof') != 'roof':
+        return _build_street(shot, fps)
+    dur = shot['dur']
+    rng = random.Random(61)
+    _brand(shot)
+    o, f, bld, lm = _site(shot.get('site_seed', 'zastavka'))
+    a = math.atan2(-f.x, f.y)                    # local +y = f (towards the towers)
+    M = Matrix.Translation(o) @ Matrix.Rotation(a, 4, 'Z')
+    print(f'ZASTAVKA roof h={bld["h"]:.0f} at ({o.x:.0f}, {o.y:.0f}) towards ({lm[0]:.0f}, {lm[1]:.0f}) {lm[2]:.0f} m',
+          flush=True)
+
+    # ------------------------------------------------------------------ camera (local): close on him -> back and up
+    hp = V((0.9, 2.4, 0.0))
+    cam0 = V((2.7, 0.75, 1.05))
+    sc_ = V((0.0, 10.4, 3.85))                   # middle of the sign
+    t0 = hp + V((-0.2, 0.6, 1.3))
+    shots = [(0.0, cam0, t0),
+             (2.5, V((3.3, -1.5, 1.55)), V((0.0, 10.4, 3.3))),          # up from his face to the sign as it lights
+             (4.3, V((2.4, -0.9, 1.5)), V((0.4, 8.0, 2.6))),           # he waves in front of it
+             (6.0, V((0.0, -6.0, 3.85)), sc_),                         # the logo fills the frame (40 mm), held
+             (dur, V((0.0, -5.6, 3.85)), sc_)]
+    keys = [(t, M @ c, M @ g) for t, c, g in shots]
+    S.city(shot, fps, cam=M @ cam0, target=M @ t0, lens=26, preset=shot.get('preset', 'dusk'), cam_keys=keys,
+           detail_r=0.0, walkers=False)
+    cam = bpy.context.scene.camera or next(ob for ob in bpy.data.objects if ob.type == 'CAMERA')
+    cam.data.clip_start = 0.05
+    d = cam.data.dof                             # the city goes soft, the hero and then the logo stay sharp
+    d.use_dof = True
+    for t, fs in ((0.0, 0.7), (4.3, 0.7), (5.6, 0.25)):     # very shallow on the logo: the towers melt into bokeh
+        d.aperture_fstop = fs
+        d.keyframe_insert('aperture_fstop', frame=F(t))
+    for t, lens in ((0.0, 26.0), (4.3, 26.0), (6.0, 40.0)):    # longer lens on the logo: the city compresses and goes soft
+        cam.data.lens = lens
+        cam.data.keyframe_insert('lens', frame=F(t))
+    for t, c, g in shots:
+        foc = (hp + V((0, 0, 1.2)) - c).length if t < 4.5 else (sc_ - c).length
+        d.focus_distance = foc
+        d.keyframe_insert('focus_distance', frame=F(t))
+
+    before = set(bpy.data.objects)
+    site = lib.empty('Site', tuple(o), (0, 0, a))
+    coll = lib.collection('Roof')
+    _roof_props(coll, rng)
+    z = 0.03
+
+    # ------------------------------------------------------------------ the sign: medallion + lockup on a backer panel
+    # Как делают вывески-логотипы: знак слева, имя крупно с разрядкой, под ним мелкий дескриптор другим шрифтом,
+    # всё на тёмной подложке с тонкой бронзовой рамкой (рамка повторяет золото гравюры), лампы-«маркиза» по кругу.
+    sign_r = _sign_block(shot, rng, z, 10.4, z + 2.9, 'roof')
+    events, fx = sign_r['events'], sign_r['fx']
 
     # ------------------------------------------------------------------ the hero near the front of the roof
     h = H.load(coll, tuple(hp), S.face(hp, cam0))
