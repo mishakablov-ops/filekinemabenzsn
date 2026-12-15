@@ -12,6 +12,7 @@
 | [`business/leads-guide.md`](business/leads-guide.md) | где искать лидов: биржи РФ и зарубежные, рассылки, маркетинг, риски (10.12.2026) |
 | [`business/avito-uslugi.md`](business/avito-uslugi.md) | как оформить Авито Услуги пошагово (10.12.2026) |
 | [`business/leads-plan-week.md`](business/leads-plan-week.md) | кому продавать, оффер, чаты, выставки, шаблоны сообщений, план недели (14.12.2026) |
+| [`business/ploshchadki-start.md`](business/ploshchadki-start.md) | площадки кроме Kwork: порядок запуска, цены входа, тексты (15.12.2026) |
 
 Эти файлы — правила **канала aipollon**; они главнее общих правил движка в `kinema/skills/reel-studio/references/`
 (там универсальная версия для всех пользователей KINEMA).
