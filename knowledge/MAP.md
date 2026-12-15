@@ -65,7 +65,7 @@
 |---|---|---|
 | этот репо `mishakablov-ops/filekinemabenzsn` (**публичный**) | правила, скиллы, стили, код сцен, исходники роликов, каталог выдач | git; база PR — ветка `claude/project-thread-rqw7ff` |
 | `Wpresser/Algorithm-for-aipollon` (приватный) | движки KINEMA и PIXCINE, скиллы движка, зеркало базы в `aipollon/`, модели с людьми | `git clone … kinema` + `cp -r kinema-extra/skills kinema/`; пуш туда — только по «да» mike |
-| `mishakablov-ops/aipollon-reklama` (приватный, с 14.12) | реклама: папки клиентов `clients/NN-<slug>/` (материалы, сообщение владельцу, MP4 набросков), модели для платных версий `models/` (CC BY, `CREDITS.md`), в README — как делать набросок и как начинать диалог с владельцем | git, ветка `main` |
+| `mishakablov-ops/aipollon-reklama` (приватный, с 14.12) | реклама: папки клиентов `clients/NN-<slug>/` (материалы, сообщение владельцу, MP4 набросков), модели для платных версий `models/` (CC BY, `CREDITS.md`), в README — как делать набросок и как начинать диалог с владельцем, в `knowledge/` — правила, процесс и приёмы Blender для набросков | git, ветка `main` |
 | ПК, `C:\Users\Gigabyte\Documents\aipollon claude` | код движка, библиотеки, Python-окружение, Blender 5.2.3, `jobs\`, `worker\`, TEMP рендера | папочные инструменты или Remote Control |
 | флешка `D:\aipollon` (FAT32) | всё тяжёлое: ролики (`output\`), рендеры, .blend, 3D, озвучка, старые проекты | папочные инструменты; рендер с TEMP на C: |
 | общая папка проекта `/mnt/project-files/` | передача файлов облако ↔ ПК, выданные в тред ролики | при передаче на ПК — свежая подпапка + сверка md5 |
